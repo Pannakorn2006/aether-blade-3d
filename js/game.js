@@ -1,5 +1,8 @@
-// ==================== STRIKE OPS 3D - FPS ENGINE v0.3.2 (WARZONE WEAPON INSPECT + REAL AUDIO + MOVEMENT) ====================
+// ==================== STRIKE OPS 3D - FPS ENGINE v0.4 (WARZONE 3-PLATE ARMOR + BREAK + DIRECTIONAL DAMAGE) ====================
 const GOAL_KILLS = 30;
+const MAX_ARMOR = 150;   // 3 Plates x 50
+const PLATE_VAL = 50;
+const MAX_PLATES = 5;
 const BOT_NAMES = ["GHOST-AI", "VIPER-04", "REAPER", "KESTREL", "NOMAD-7", "SPECTRE"];
 
 const WEAPONS = [
@@ -16,6 +19,21 @@ const WEAPONS = [
     hipPos: [0.18, -0.185, -0.35], adsPos: [0, -0.048, -0.26], adsFov: 56
   }
 ];
+
+const SVG_ARMOR_HIT = `<svg viewBox="0 0 32 32" width="24" height="24">
+  <path d="M16 3L5 7.5v8.2c0 6.8 4.7 12.6 11 14.3 6.3-1.7 11-7.5 11-14.3V7.5L16 3z"
+        fill="rgba(56,189,248,0.85)" stroke="#e0f2fe" stroke-width="2"/>
+</svg>`;
+
+const SVG_ARMOR_BREAK = `<svg viewBox="0 0 36 36" width="32" height="32" style="filter:drop-shadow(0 0 8px #38bdf8)">
+  <path d="M16.2 3.5L5.2 8.2v8.2c0 6.5 4.2 12.1 10.2 14.1l1.6-6.2-3.4-3.6 3.5-5.2-2.6-3.8 1.7-8.2z"
+        fill="#38bdf8" stroke="#ffffff" stroke-width="1.6"/>
+  <path d="M19.8 3.5l11 4.7v8.2c0 6.5-4.2 12.1-10.2 14.1l1.2-5.4-3.1-4.1 3.7-5.4-2.5-3.8-.1-8.3z"
+        fill="#0ea5e9" stroke="#e0f2fe" stroke-width="1.6"/>
+  <polygon points="3,5 7,3 6,8" fill="#bae6fd"/>
+  <polygon points="33,6 29,3 30,9" fill="#bae6fd"/>
+  <polygon points="29,28 34,26 31,32" fill="#7dd3fc"/>
+</svg>`;
 
 function lerp(a, b, t) { return a + (b - a) * t; }
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -46,9 +64,13 @@ class Spring {
 const SFX_FILES = {
   m4_shot:     "sfx/m4_shot.mp3",
   pistol_shot: "sfx/pistol_shot.mp3",
+  m4_draw:     "sfx/m4_draw.mp3",
+  pistol_draw: "sfx/pistol_draw.mp3",
   mag_out:     "sfx/mag_out.mp3",
   mag_in:      "sfx/mag_in.mp3",
   bolt_rack:   "sfx/bolt_rack.mp3",
+  plate_in:    "sfx/plate_in.mp3",
+  armor_break: "sfx/armor_break.mp3",
   hitmarker:   "sfx/hitmarker.mp3",
   slide:       "sfx/slide.mp3"
 };
@@ -245,9 +267,7 @@ const SFX = {
     this.init(); if (!this.ctx) return;
 
     const key = isPistol ? "pistol_shot" : "m4_shot";
-    if (this.playSample(key, vol * 1.05, 0.95, 1.05, isDistant ? 0.55 : 0.24, isDistant)) {
-      return;
-    }
+    if (this.playSample(key, vol * 1.05, 0.95, 1.05, isDistant ? 0.55 : 0.24, isDistant)) return;
 
     const t = this.ctx.currentTime;
     const j = 0.95 + Math.random() * 0.1;
@@ -270,6 +290,82 @@ const SFX = {
       this.subPunch(t, 0.10, 155 * j, 38, 0.70 * vol);
       this.blast(t + 0.016, 0.028, false, "bandpass", 3400 * j, 2400, 2.4, 0.18 * vol, false, false);
     }
+  },
+
+  drawRack(isPistol = false) {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const key = isPistol ? "pistol_draw" : "m4_draw";
+    if (this.playSample(key, 1.0, 0.97, 1.03, 0.14)) return;
+    if (this.playSample("bolt_rack", 0.98, isPistol ? 1.12 : 0.98, isPistol ? 1.18 : 1.04, 0.14)) return;
+    const t = this.ctx.currentTime;
+    this.blast(t, 0.095, false, "bandpass", isPistol ? 2000 : 1700, isPistol ? 3200 : 2800, 2.2, 0.26);
+    this.blast(t + 0.075, 0.02, false, "bandpass", 3900, 2600, 3.0, 0.24);
+  },
+
+  drawRackRelease(isPistol = false) {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const key = isPistol ? "pistol_draw" : "m4_draw";
+    if (this.buffers[key] || this.buffers.bolt_rack) return;
+    const t = this.ctx.currentTime;
+    this.subPunch(t, 0.055, isPistol ? 205 : 165, 58, 0.38);
+    this.blast(t, 0.04, true, "bandpass", 1650, 720, 1.8, 0.40, true, true);
+    this.blast(t + 0.012, 0.032, false, "bandpass", 4000, 2600, 2.8, 0.30, true, false);
+  },
+
+  // ===== WARZONE ARMOR PLATE INSERT, ARMOR BREAK & LOOT AUDIO =====
+  plateVelcro() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    if (this.playSample("plate_in", 0.95, 0.96, 1.04, 0.08)) return;
+    // Tactical vest velcro rip & pouch pull
+    const t = this.ctx.currentTime;
+    this.blast(t, 0.16, false, "bandpass", 2400, 3800, 1.4, 0.16);
+    this.blast(t + 0.08, 0.12, true, "bandpass", 900, 1500, 1.2, 0.18);
+  },
+
+  plateLock() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    if (this.buffers.plate_in) return; // Avoid double trigger when real plate_in.mp3 played
+    // Heavy ceramic ballistic plate sliding down & locking into carrier!
+    const t = this.ctx.currentTime;
+    this.blast(t, 0.12, true, "bandpass", 750, 1300, 1.5, 0.24);
+    this.subPunch(t + 0.07, 0.095, 130, 38, 0.55);
+    this.blast(t + 0.07, 0.045, false, "bandpass", 2600, 1400, 2.2, 0.24);
+  },
+
+  armorBreak(isSelf = false) {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    if (this.playSample("armor_break", isSelf ? 0.95 : 1.1, 0.96, 1.05, 0.18)) return;
+    // Iconic Warzone Crystalline Ceramic Shatter!
+    const t = this.ctx.currentTime;
+    this.blast(t, 0.06, false, "highpass", 3400, 6200, 1.1, 0.42, true, true);
+    this.blast(t + 0.02, 0.19, false, "bandpass", 4800, 2400, 1.8, 0.34, true, false);
+    this.subPunch(t, 0.08, 175, 52, 0.36);
+    // Shimmering ceramic shards
+    [0.015, 0.042, 0.075, 0.115].forEach((d, idx) => {
+      const f = 3800 + idx * 780 + Math.random() * 450;
+      this.blast(t + d, 0.045, false, "bandpass", f, f * 0.85, 5.5, 0.16, true);
+    });
+  },
+
+  armorHitSelf() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.subPunch(t, 0.07, 150, 48, 0.34);
+    this.blast(t, 0.032, false, "bandpass", 2800, 1600, 2.6, 0.20);
+  },
+
+  lootPlate() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.blast(t, 0.08, true, "bandpass", 1100, 2200, 1.8, 0.18);
+    this.subPunch(t + 0.03, 0.055, 680, 920, 0.12);
   },
 
   magOut(isPistol = false) {
@@ -369,15 +465,16 @@ const SFX = {
     this.blast(t + 0.055, 0.025, false, "bandpass", 2800, 1900, 2.4, 0.16);
   },
 
-  hitmarker(isHead = false, isKill = false) {
+  hitmarker(isHead = false, isKill = false, hitArmor = false) {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
-    if (this.playSample("hitmarker", isKill ? 1.05 : 0.85, isHead ? 1.25 : 0.98, isHead ? 1.32 : 1.03, 0)) {
+    if (this.playSample("hitmarker", isKill ? 1.05 : 0.85, isHead ? 1.25 : hitArmor ? 1.12 : 0.98, isHead ? 1.32 : hitArmor ? 1.18 : 1.03, 0)) {
       if (isKill) this.subPunch(this.ctx.currentTime + 0.015, 0.09, 180, 62, 0.28);
       return;
     }
     const t = this.ctx.currentTime;
-    this.blast(t, 0.022, false, "bandpass", isHead ? 3600 : 2400, 1600, 2.2, 0.28);
+    this.blast(t, 0.022, false, "bandpass", isHead ? 3600 : hitArmor ? 3100 : 2400, 1600, 2.2, 0.28);
+    if (hitArmor) this.blast(t, 0.024, false, "bandpass", 4400, 3200, 3.8, 0.16);
     if (isHead) this.blast(t, 0.038, false, "highpass", 3400, 5200, 1.2, 0.26, false, true);
     if (isKill) this.subPunch(t + 0.012, 0.085, 190, 65, 0.30);
   },
@@ -396,7 +493,7 @@ SFX.preload();
 let scene, camera, renderer, raycaster;
 let gunRoot, m4Model, pistolModel, muzzleFlashMesh, muzzleLight;
 let VM = {};
-let bots = [], fxList = [];
+let bots = [], fxList = [], plateDrops = [], dmgIndicators = [];
 let sensLevels = [
   { name: "ต่ำ", val: 0.0038 },
   { name: "กลาง", val: 0.0056 },
@@ -412,7 +509,10 @@ const P = {
   pitch: 0,
   eyeH: 1.66,
   hp: 100,
+  armor: MAX_ARMOR,
+  plates: 3,
   lastHurt: 0,
+  armorFlash: 0,
   alive: true,
   matchOver: false,
   kills: 0,
@@ -422,18 +522,25 @@ const P = {
   multiTimer: 0,
   uavReady: false,
   uavTimer: 0,
-  // Weapons
+  // Weapons & Draw-Rack
   wIdx: 0,
   pendingWIdx: 0,
   switchState: "none",
   switchTimer: 0,
+  drawDur: 0.92,
+  drawFlags: { pull: false, release: false },
   ammo: [30, 12],
   reserve: [150, 60],
   fireCd: 0,
   reloading: false,
   reloadTimer: 0,
   reloadFlags: { out: false, dropped: false, slide: false, slap: false, pull: false, release: false },
-  // Warzone Weapon Inspect State
+  // Armor Plating State
+  plating: false,
+  plateTimer: 0,
+  plateDur: 1.18,
+  plateFlags: { velcro: false, insert: false },
+  // Inspect State
   inspecting: false,
   inspectTimer: 0,
   inspectDur: 3.4,
@@ -459,6 +566,27 @@ const P = {
   slideDir: null,
   bobPhase: 0
 };
+
+// ==================== 3D BALLISTIC ARMOR PLATE BUILDER ====================
+function buildArmorPlate3D(scale = 1.0) {
+  const g = new THREE.Group();
+  const matCeramic = new THREE.MeshPhongMaterial({ color: 0x162236, specular: 0x64748b, shininess: 65 });
+  const matBlueRim = new THREE.MeshPhongMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.45, specular: 0xbae6fd, shininess: 110 });
+  const matStrip   = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+  // Main beveled-look tactical ceramic plate
+  const main = new THREE.Mesh(new THREE.BoxGeometry(0.145 * scale, 0.175 * scale, 0.018 * scale), matCeramic);
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.095 * scale, 0.032 * scale, 0.019 * scale), matCeramic);
+  topCap.position.y = 0.098 * scale;
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.152 * scale, 0.180 * scale, 0.012 * scale), matBlueRim);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.11 * scale, 0.014 * scale, 0.022 * scale), matStrip);
+  stripe.position.y = 0.035 * scale;
+  const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.08 * scale, 0.010 * scale, 0.022 * scale), matStrip);
+  stripe2.position.y = -0.02 * scale;
+
+  g.add(trim, main, topCap, stripe, stripe2);
+  return g;
+}
 
 // ==================== TACTICAL GLOVED ARM & HAND BUILDER ====================
 function buildTacticalArm(isLeft) {
@@ -539,7 +667,6 @@ function buildM4A1() {
   const magWell = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.045, 0.088), darkMetal);
   magWell.position.set(0, -0.054, -0.06);
 
-  // Brass Round visible inside Chamber when doing a Warzone Press Check!
   const chamberSlot = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.020, 0.058), new THREE.MeshBasicMaterial({ color: 0x090c12 }));
   chamberSlot.position.set(0, 0.018, -0.032);
   const chamberRound = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.042, 8), brassMat);
@@ -589,7 +716,6 @@ function buildM4A1() {
   m4Mag.position.set(0, -0.06, -0.062);
   const magTop = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.095, 0.068), tanGrip);
   magTop.position.set(0, -0.045, 0); magTop.rotation.x = 0.14;
-  // Visible Brass Bullet Tip on top of magazine (visible during Mag Check!)
   const magBullet = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.048, 8), brassMat);
   magBullet.rotation.x = Math.PI / 2;
   magBullet.position.set(0, 0.002, -0.004);
@@ -623,6 +749,12 @@ function buildM4A1() {
   const m4LeftArm = buildTacticalArm(true);
   m4LeftArm.position.set(-0.045, -0.032, -0.25);
   m4LeftArm.rotation.set(0.24, -0.58, -0.28);
+  // Attach hidden 3D Ceramic Armor Plate inside Left Hand for Plating Animation
+  const m4Plate = buildArmorPlate3D(1.0);
+  m4Plate.position.set(0.03, -0.065, -0.04);
+  m4Plate.rotation.set(0.15, 0.25, 0.05);
+  m4Plate.visible = false;
+  m4LeftArm.add(m4Plate);
   g.add(m4LeftArm);
 
   const m4RightArm = buildTacticalArm(false);
@@ -636,6 +768,7 @@ function buildM4A1() {
   VM.m4MagBullet = magBullet;
   VM.m4LeftArm = m4LeftArm;
   VM.m4RightArm = m4RightArm;
+  VM.m4Plate = m4Plate;
   VM.m4MagRest = { x: 0, y: -0.06, z: -0.062 };
   VM.m4LeftRest = { x: -0.045, y: -0.032, z: -0.25, rx: 0.24, ry: -0.58, rz: -0.28 };
 
@@ -649,7 +782,6 @@ function buildPistol() {
   const brassMat = new THREE.MeshPhongMaterial({ color: 0xfacc15, specular: 0xffffff, shininess: 140 });
   const glowMat  = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
 
-  // Inner Barrel + Brass Chamber visible on Pistol Press Check!
   const innerBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.16, 10), new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 120 }));
   innerBarrel.rotation.x = Math.PI / 2;
   innerBarrel.position.set(0, 0.020, -0.08);
@@ -690,12 +822,18 @@ function buildPistol() {
   const pLeftArm = buildTacticalArm(true);
   pLeftArm.position.set(-0.036, -0.076, 0.052);
   pLeftArm.rotation.set(0.26, -0.42, -0.22);
+  const pPlate = buildArmorPlate3D(1.0);
+  pPlate.position.set(0.03, -0.065, -0.04);
+  pPlate.rotation.set(0.15, 0.25, 0.05);
+  pPlate.visible = false;
+  pLeftArm.add(pPlate);
   g.add(pLeftArm);
 
   VM.pistolSlide = pistolSlide;
   VM.pistolMag = pistolMag;
   VM.pChamberRound = pChamberRound;
   VM.pLeftArm = pLeftArm;
+  VM.pPlate = pPlate;
   VM.pMagRest = { x: 0, y: -0.08, z: 0.048 };
   VM.pLeftRest = { x: -0.036, y: -0.076, z: 0.052, rx: 0.26, ry: -0.42, rz: -0.22 };
 
@@ -737,7 +875,27 @@ function setupViewmodel() {
   };
 }
 
-// ==================== PHYSICAL SHELL CASING & DROPPED MAGAZINE VFX ====================
+// ==================== DROPPED ARMOR PLATE PICKUPS, SHELLS & MAGS ====================
+function spawnArmorPlateDrop(pos) {
+  if (plateDrops.length >= 8) {
+    const old = plateDrops.shift();
+    scene.remove(old.mesh);
+  }
+  const g = new THREE.Group();
+  const plate = buildArmorPlate3D(2.0);
+  plate.rotation.x = 0.25;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.42, 18),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.32;
+  g.add(plate, ring);
+  g.position.set(pos.x, 0.36, pos.z);
+  scene.add(g);
+  plateDrops.push({ mesh: g, plate, life: 28.0 });
+}
+
 function spawnShellCasing() {
   const shell = new THREE.Mesh(
     new THREE.CylinderGeometry(0.005, 0.005, 0.024, 6),
@@ -784,7 +942,7 @@ function spawnDroppedMagazine(isPistol) {
   });
 }
 
-// ==================== RIG RESET + WARZONE RELOAD & WEAPON INSPECT ====================
+// ==================== RIG RESET + ARMOR PLATING + DRAW-RACK + RELOAD + INSPECT ====================
 function resetWeaponRig() {
   if (!VM.m4Mag) return;
   VM.m4Mag.visible = true;
@@ -793,6 +951,7 @@ function resetWeaponRig() {
   VM.m4Bolt.position.z = 0;
   VM.m4LeftArm.position.set(VM.m4LeftRest.x, VM.m4LeftRest.y, VM.m4LeftRest.z);
   VM.m4LeftArm.rotation.set(VM.m4LeftRest.rx, VM.m4LeftRest.ry, VM.m4LeftRest.rz);
+  if (VM.m4Plate) VM.m4Plate.visible = false;
 
   VM.pistolMag.visible = true;
   VM.pistolMag.position.set(VM.pMagRest.x, VM.pMagRest.y, VM.pMagRest.z);
@@ -800,6 +959,183 @@ function resetWeaponRig() {
   VM.pistolSlide.position.z = 0;
   VM.pLeftArm.position.set(VM.pLeftRest.x, VM.pLeftRest.y, VM.pLeftRest.z);
   VM.pLeftArm.rotation.set(VM.pLeftRest.rx, VM.pLeftRest.ry, VM.pLeftRest.rz);
+  if (VM.pPlate) VM.pPlate.visible = false;
+}
+
+function setProgressBar(show, text = "", pct = 0, isPlating = false) {
+  const wrap = document.getElementById("reload-bar-wrap");
+  if (!show) {
+    wrap.style.display = "none";
+    wrap.classList.remove("plating-mode");
+    return;
+  }
+  wrap.style.display = "block";
+  wrap.classList.toggle("plating-mode", isPlating);
+  document.getElementById("reload-txt").textContent = text;
+  document.getElementById("rl-fill").style.width = pct + "%";
+}
+
+function cancelPlating() {
+  if (!P.plating) return;
+  P.plating = false;
+  P.plateTimer = 0;
+  resetWeaponRig();
+  setProgressBar(false);
+  document.getElementById("btn-plate").classList.remove("plating");
+  if (VM.sp) VM.sp.jumpRot.impulse(0.3);
+}
+
+function startPlating() {
+  if (!P.alive || P.matchOver || P.reloading || P.switchState !== "none" || P.plating || !m4Model) return;
+  if (P.armor >= MAX_ARMOR) {
+    showStreakBanner("เกราะเต็ม 3 แผ่นแล้ว");
+    return;
+  }
+  if (P.plates <= 0) {
+    SFX.empty();
+    showStreakBanner("ไม่มีแผ่นเกราะ! ยิงบอทเพื่อเก็บเกราะ");
+    return;
+  }
+  if (P.inspecting) cancelInspect();
+  P.ads = false;
+  P.sprinting = false;
+  document.getElementById("btn-ads").classList.remove("active");
+
+  P.plating = true;
+  P.plateDur = 1.18;
+  P.plateTimer = P.plateDur;
+  P.plateFlags = { velcro: false, insert: false };
+  document.getElementById("btn-plate").classList.add("plating");
+  setProgressBar(true, "INSERTING ARMOR PLATE...", 0, true);
+}
+
+// Warzone 3D Ceramic Armor Plate Insertion Animation!
+function applyWarzonePlatePose(p) {
+  const off = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
+  const f = P.plateFlags;
+  const arm = P.wIdx === 0 ? VM.m4LeftArm : VM.pLeftArm;
+  const plate = P.wIdx === 0 ? VM.m4Plate : VM.pPlate;
+  const rest = P.wIdx === 0 ? VM.m4LeftRest : VM.pLeftRest;
+
+  // Smoothly tuck weapon down-right out of the way so left hand + armor plate take center stage
+  const hold = p < 0.16 ? easeOut(p / 0.16) : p < 0.84 ? 1 : 1 - easeInOut((p - 0.84) / 0.16);
+  off.dx =  0.095 * hold;
+  off.dy = -0.115 * hold;
+  off.dz =  0.045 * hold;
+  off.rx = -0.34 * hold;
+  off.ry = -0.28 * hold;
+  off.rz = -0.26 * hold;
+
+  if (p < 0.24) {
+    // Stage 1: Left hand drops to vest pouch & grabs fresh ballistic plate
+    if (!f.velcro && p > 0.05) { f.velcro = true; SFX.plateVelcro(); }
+    const k = easeInOut(p / 0.24);
+    plate.visible = (k > 0.65);
+    arm.position.set(lerp(rest.x, -0.30, k), lerp(rest.y, -0.24, k), lerp(rest.z, -0.10, k));
+    arm.rotation.set(lerp(rest.rx, 0.35, k), lerp(rest.ry, -0.12, k), lerp(rest.rz, -0.22, k));
+  } else if (p < 0.56) {
+    // Stage 2: Bring ceramic plate clearly up into view in front of chest carrier
+    plate.visible = true;
+    const k = easeOut((p - 0.24) / 0.32);
+    arm.position.set(lerp(-0.30, -0.22, k), lerp(-0.24, 0.18, k), lerp(-0.10, -0.18, k));
+    arm.rotation.set(lerp(0.35, -0.22, k), lerp(-0.12, -0.32, k), lerp(-0.22, -0.06, k));
+  } else if (p < 0.82) {
+    // Stage 3: Shove ceramic plate straight down into chest carrier with weighty thump!
+    const k = easeInOut((p - 0.56) / 0.26);
+    plate.visible = (k < 0.72);
+    arm.position.set(lerp(-0.22, -0.24, k), lerp(0.18, -0.18, k), lerp(-0.18, -0.06, k));
+    arm.rotation.set(lerp(-0.22, 0.42, k), lerp(-0.32, -0.15, k), lerp(-0.06, -0.20, k));
+    if (k > 0.48 && !f.insert) {
+      f.insert = true;
+      SFX.plateLock();
+      VM.sp.camDip.impulse(-0.62);
+      VM.sp.jumpY.impulse(-0.38);
+    }
+  } else {
+    // Stage 4: Snap left hand back onto weapon (or ready for next plate!)
+    plate.visible = false;
+    const k = easeInOut((p - 0.82) / 0.18);
+    arm.position.set(lerp(-0.24, rest.x, k), lerp(-0.18, rest.y, k), lerp(-0.06, rest.z, k));
+    arm.rotation.set(lerp(0.42, rest.rx, k), lerp(-0.15, rest.ry, k), lerp(-0.20, rest.rz, k));
+  }
+  return off;
+}
+
+function startDrawRack(fromSpawn = false) {
+  if (!VM.sp) return;
+  resetWeaponRig();
+  P.switchState = "rack";
+  P.drawDur = P.wIdx === 0 ? 0.92 : 0.78;
+  P.switchTimer = P.drawDur;
+  P.drawFlags = { pull: false, release: false };
+  if (fromSpawn) VM.sp.drawY.reset(-0.30);
+  VM.sp.drawY.target = 0;
+  VM.sp.jumpRot.impulse(0.85);
+}
+
+function applyWarzoneDrawRackPose(p) {
+  const off = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
+  const f = P.drawFlags;
+
+  if (P.wIdx === 0) {
+    const lr = VM.m4LeftRest;
+    let cant = p < 0.22 ? easeOut(p / 0.22) : p < 0.76 ? 1 : 1 - easeInOut((p - 0.76) / 0.24);
+    off.dx = -0.055 * cant; off.dy = 0.025 * cant; off.dz = 0.042 * cant;
+    off.rx = 0.20 * cant; off.ry = 0.18 * cant; off.rz = 0.42 * cant;
+
+    if (p < 0.24) {
+      const k = easeOut(p / 0.24);
+      VM.m4LeftArm.position.set(lerp(-0.14, -0.08, k), lerp(-0.22, 0.02, k), lerp(-0.08, -0.03, k));
+      VM.m4LeftArm.rotation.set(lerp(0.45, 0.15, k), -0.35, -0.15);
+    } else if (p < 0.56) {
+      if (!f.pull) { f.pull = true; SFX.drawRack(false); }
+      const pull = easeOut((p - 0.24) / 0.32);
+      VM.m4Bolt.position.z = pull * 0.080;
+      VM.m4LeftArm.position.set(-0.08, 0.02, -0.03 + pull * 0.082);
+      VM.m4LeftArm.rotation.set(0.15, -0.35, -0.15);
+      off.dz += pull * 0.028; off.rz += pull * 0.11;
+    } else if (p < 0.74) {
+      if (!f.release) { f.release = true; SFX.drawRackRelease(false); VM.sp.recoilZ.impulse(-0.55); VM.sp.recoilX.impulse(0.48); }
+      const snap = easeOut((p - 0.56) / 0.18);
+      VM.m4Bolt.position.z = (1 - snap) * 0.080;
+      VM.m4LeftArm.position.set(-0.08, 0.02, 0.052 - snap * 0.04);
+      off.dz -= Math.sin(snap * Math.PI) * 0.022;
+    } else {
+      VM.m4Bolt.position.z = 0;
+      const k = easeInOut((p - 0.74) / 0.26);
+      VM.m4LeftArm.position.set(lerp(-0.08, lr.x, k), lerp(0.02, lr.y, k), lerp(0.012, lr.z, k));
+      VM.m4LeftArm.rotation.set(lerp(0.15, lr.rx, k), lerp(-0.35, lr.ry, k), lerp(-0.15, lr.rz, k));
+    }
+  } else {
+    const lr = VM.pLeftRest;
+    let cant = p < 0.22 ? easeOut(p / 0.22) : p < 0.76 ? 1 : 1 - easeInOut((p - 0.76) / 0.24);
+    off.dx = -0.045 * cant; off.dy = 0.028 * cant; off.dz = 0.038 * cant;
+    off.rx = 0.26 * cant; off.ry = 0.22 * cant; off.rz = 0.46 * cant;
+
+    if (p < 0.24) {
+      const k = easeOut(p / 0.24);
+      VM.pLeftArm.position.set(lerp(-0.14, -0.04, k), lerp(-0.22, 0.03, k), lerp(0.04, -0.04, k));
+      VM.pLeftArm.rotation.set(lerp(0.42, 0.20, k), -0.35, -0.18);
+    } else if (p < 0.56) {
+      if (!f.pull) { f.pull = true; SFX.drawRack(true); }
+      const pull = easeOut((p - 0.24) / 0.32);
+      VM.pistolSlide.position.z = pull * 0.068;
+      VM.pLeftArm.position.set(-0.04, 0.03, -0.04 + pull * 0.068);
+      off.dz += pull * 0.026; off.rz += pull * 0.10;
+    } else if (p < 0.74) {
+      if (!f.release) { f.release = true; SFX.drawRackRelease(true); VM.sp.recoilZ.impulse(-0.50); VM.sp.recoilX.impulse(0.52); }
+      const snap = easeOut((p - 0.56) / 0.18);
+      VM.pistolSlide.position.z = (1 - snap) * 0.068;
+      VM.pLeftArm.position.set(-0.04, 0.03, 0.028 - snap * 0.02);
+      off.dz -= Math.sin(snap * Math.PI) * 0.020;
+    } else {
+      VM.pistolSlide.position.z = 0;
+      const k = easeInOut((p - 0.74) / 0.26);
+      VM.pLeftArm.position.set(lerp(-0.04, lr.x, k), lerp(0.03, lr.y, k), lerp(0.008, lr.z, k));
+      VM.pLeftArm.rotation.set(lerp(0.20, lr.rx, k), lerp(-0.35, lr.ry, k), lerp(-0.18, lr.rz, k));
+    }
+  }
+  return off;
 }
 
 function cancelInspect() {
@@ -811,7 +1147,7 @@ function cancelInspect() {
 }
 
 function startInspect() {
-  if (!P.alive || P.matchOver || P.reloading || P.switchState !== "none" || P.inspecting || !m4Model) return;
+  if (!P.alive || P.matchOver || P.reloading || P.plating || P.switchState !== "none" || P.inspecting || !m4Model) return;
   P.ads = false;
   P.sprinting = false;
   document.getElementById("btn-ads").classList.remove("active");
@@ -821,7 +1157,6 @@ function startInspect() {
   P.inspectTimer = P.inspectDur;
   P.inspectFlags = { magOut: false, magIn: false, pull: false, release: false, flip: false };
 
-  // Show brass bullets in mag/chamber only if player actually has ammo loaded!
   const hasRounds = P.ammo[P.wIdx] > 0;
   if (VM.m4ChamberRound) VM.m4ChamberRound.visible = hasRounds;
   if (VM.m4MagBullet) VM.m4MagBullet.visible = hasRounds;
@@ -835,36 +1170,25 @@ function applyWarzoneInspectPose(p) {
   const f = P.inspectFlags;
 
   if (P.wIdx === 0) {
-    // ===== M4A1 WARZONE TACTICAL INSPECT (ADMIRE -> MAG CHECK -> CHAMBER PRESS CHECK -> RIGHT ROLL) =====
     const lr = VM.m4LeftRest;
     const mr = VM.m4MagRest;
 
-    // Keyframe poses for weapon root
     const poseLeft   = { dx: -0.075, dy: 0.055, dz: 0.048, rx: 0.16, ry:  0.42, rz:  0.50 };
     const posePress  = { dx: -0.058, dy: 0.045, dz: 0.060, rx: 0.12, ry:  0.22, rz:  0.24 };
     const poseRight  = { dx: -0.048, dy: 0.042, dz: 0.032, rx: 0.10, ry: -0.26, rz: -0.52 };
 
     if (p < 0.16) {
-      // Stage 1: Smoothly raise & tilt left to admire side receiver & optic
       const k = easeInOut(p / 0.16);
-      off.dx = lerp(0, poseLeft.dx, k);
-      off.dy = lerp(0, poseLeft.dy, k);
-      off.dz = lerp(0, poseLeft.dz, k);
-      off.rx = lerp(0, poseLeft.rx, k);
-      off.ry = lerp(0, poseLeft.ry, k);
-      off.rz = lerp(0, poseLeft.rz, k);
+      off.dx = lerp(0, poseLeft.dx, k); off.dy = lerp(0, poseLeft.dy, k); off.dz = lerp(0, poseLeft.dz, k);
+      off.rx = lerp(0, poseLeft.rx, k); off.ry = lerp(0, poseLeft.ry, k); off.rz = lerp(0, poseLeft.rz, k);
     } else if (p < 0.46) {
-      // Stage 2: Tactical Mag Check (pull mag out halfway, inspect brass rounds, slap back in!)
       Object.assign(off, poseLeft);
       const k = (p - 0.16) / 0.30;
-
       if (k < 0.24) {
-        // Hand slides down to magazine
         const s = easeInOut(k / 0.24);
         VM.m4LeftArm.position.set(lerp(lr.x, -0.04, s), lerp(lr.y, -0.15, s), lerp(lr.z, -0.06, s));
         VM.m4LeftArm.rotation.set(lerp(lr.rx, 0.42, s), lerp(lr.ry, -0.25, s), lerp(lr.rz, -0.1, s));
       } else if (k < 0.50) {
-        // Pull magazine partially out & angle toward eyes
         if (!f.magOut) { f.magOut = true; SFX.magOut(false); VM.sp.jumpY.impulse(-0.18); }
         const s = easeOut((k - 0.24) / 0.26);
         VM.m4Mag.position.set(mr.x - s * 0.03, mr.y - s * 0.14, mr.z - s * 0.02);
@@ -872,43 +1196,28 @@ function applyWarzoneInspectPose(p) {
         VM.m4LeftArm.position.set(-0.04 - s * 0.04, -0.15 - s * 0.14, -0.06 - s * 0.01);
         VM.m4LeftArm.rotation.set(0.42 + s * 0.15, -0.25, -0.1 + s * 0.15);
       } else if (k < 0.74) {
-        // Brief confident pause inspecting the loaded brass top round
         const sway = Math.sin(((k - 0.50) / 0.24) * Math.PI) * 0.012;
         VM.m4Mag.position.set(mr.x - 0.03, mr.y - 0.14 + sway, mr.z - 0.02);
         VM.m4Mag.rotation.set(0.35, 0, 0.26 + sway * 4);
         VM.m4LeftArm.position.set(-0.08, -0.29 + sway, -0.07);
         off.rz += sway * 2.2;
       } else {
-        // Seat & slap magazine firmly back home!
         const s = easeInOut((k - 0.74) / 0.26);
         const inv = 1 - s;
         VM.m4Mag.position.set(mr.x - inv * 0.03, mr.y - inv * 0.14, mr.z - inv * 0.02);
         VM.m4Mag.rotation.set(inv * 0.35, 0, inv * 0.26);
         VM.m4LeftArm.position.set(-0.04 - inv * 0.04, -0.15 - inv * 0.14, -0.06 - inv * 0.01);
         VM.m4LeftArm.rotation.set(0.42 + inv * 0.15, -0.25, -0.1 + inv * 0.15);
-        if (s > 0.78 && !f.magIn) {
-          f.magIn = true;
-          SFX.magSlap(false);
-          VM.sp.jumpY.impulse(0.46);
-          VM.sp.recoilX.impulse(0.7);
-        }
-        if (s > 0.72) {
-          off.dy += Math.sin(((s - 0.72) / 0.28) * Math.PI) * 0.022;
-        }
+        if (s > 0.78 && !f.magIn) { f.magIn = true; SFX.magSlap(false); VM.sp.jumpY.impulse(0.46); VM.sp.recoilX.impulse(0.7); }
+        if (s > 0.72) off.dy += Math.sin(((s - 0.72) / 0.28) * Math.PI) * 0.022;
       }
     } else if (p < 0.72) {
-      // Stage 3: Chamber Press Check (pull bolt halfway back to peek at brass round in chamber!)
       VM.m4Mag.position.set(mr.x, mr.y, mr.z);
       VM.m4Mag.rotation.set(0, 0, 0);
       const k = (p - 0.46) / 0.26;
       const trans = easeInOut(clamp01(k / 0.32));
-
-      off.dx = lerp(poseLeft.dx, posePress.dx, trans);
-      off.dy = lerp(poseLeft.dy, posePress.dy, trans);
-      off.dz = lerp(poseLeft.dz, posePress.dz, trans);
-      off.rx = lerp(poseLeft.rx, posePress.rx, trans);
-      off.ry = lerp(poseLeft.ry, posePress.ry, trans);
-      off.rz = lerp(poseLeft.rz, posePress.rz, trans);
+      off.dx = lerp(poseLeft.dx, posePress.dx, trans); off.dy = lerp(poseLeft.dy, posePress.dy, trans); off.dz = lerp(poseLeft.dz, posePress.dz, trans);
+      off.rx = lerp(poseLeft.rx, posePress.rx, trans); off.ry = lerp(poseLeft.ry, posePress.ry, trans); off.rz = lerp(poseLeft.rz, posePress.rz, trans);
 
       if (k < 0.30) {
         const s = easeOut(k / 0.30);
@@ -919,8 +1228,7 @@ function applyWarzoneInspectPose(p) {
         const pull = easeOut(clamp01((k - 0.30) / 0.24));
         VM.m4Bolt.position.z = pull * 0.056;
         VM.m4LeftArm.position.set(-0.08, 0.02, -0.03 + pull * 0.058);
-        off.dz += pull * 0.018;
-        off.rz -= pull * 0.12;
+        off.dz += pull * 0.018; off.rz -= pull * 0.12;
       } else {
         if (!f.release) { f.release = true; SFX.boltRelease(false); VM.sp.recoilZ.impulse(-0.42); }
         const snap = easeOut((k - 0.68) / 0.32);
@@ -928,49 +1236,33 @@ function applyWarzoneInspectPose(p) {
         VM.m4LeftArm.position.set(-0.08, 0.02, 0.028 - snap * 0.03);
       }
     } else if (p < 0.90) {
-      // Stage 4: Smooth Right-Side Roll (admire PEQ laser box, barrel & ejection port)
       VM.m4Bolt.position.z = 0;
       const k = (p - 0.72) / 0.18;
       if (!f.flip) { f.flip = true; SFX.weaponSwitch(); }
-
       const handRet = easeInOut(clamp01(k / 0.45));
       VM.m4LeftArm.position.set(lerp(-0.08, lr.x, handRet), lerp(0.02, lr.y, handRet), lerp(-0.002, lr.z, handRet));
       VM.m4LeftArm.rotation.set(lerp(0.15, lr.rx, handRet), lerp(-0.35, lr.ry, handRet), lerp(-0.15, lr.rz, handRet));
 
       const rollT = easeInOut(clamp01(k / 0.62));
       const floatS = Math.sin(k * Math.PI) * 0.012;
-      off.dx = lerp(posePress.dx, poseRight.dx, rollT);
-      off.dy = lerp(posePress.dy, poseRight.dy, rollT) + floatS;
-      off.dz = lerp(posePress.dz, poseRight.dz, rollT);
-      off.rx = lerp(posePress.rx, poseRight.rx, rollT);
-      off.ry = lerp(posePress.ry, poseRight.ry, rollT);
-      off.rz = lerp(posePress.rz, poseRight.rz, rollT);
+      off.dx = lerp(posePress.dx, poseRight.dx, rollT); off.dy = lerp(posePress.dy, poseRight.dy, rollT) + floatS; off.dz = lerp(posePress.dz, poseRight.dz, rollT);
+      off.rx = lerp(posePress.rx, poseRight.rx, rollT); off.ry = lerp(posePress.ry, poseRight.ry, rollT); off.rz = lerp(posePress.rz, poseRight.rz, rollT);
     } else {
-      // Stage 5: Snap cleanly back to Ready Combat Stance
       VM.m4LeftArm.position.set(lr.x, lr.y, lr.z);
       VM.m4LeftArm.rotation.set(lr.rx, lr.ry, lr.rz);
       const k = easeInOut((p - 0.90) / 0.10);
-      off.dx = lerp(poseRight.dx, 0, k);
-      off.dy = lerp(poseRight.dy, 0, k);
-      off.dz = lerp(poseRight.dz, 0, k);
-      off.rx = lerp(poseRight.rx, 0, k);
-      off.ry = lerp(poseRight.ry, 0, k);
-      off.rz = lerp(poseRight.rz, 0, k);
+      off.dx = lerp(poseRight.dx, 0, k); off.dy = lerp(poseRight.dy, 0, k); off.dz = lerp(poseRight.dz, 0, k);
+      off.rx = lerp(poseRight.rx, 0, k); off.ry = lerp(poseRight.ry, 0, k); off.rz = lerp(poseRight.rz, 0, k);
     }
   } else {
-    // ===== M1911 PISTOL WARZONE INSPECT (ADMIRE LEFT -> SLIDE PRESS CHECK -> RIGHT ROLL) =====
     const lr = VM.pLeftRest;
     const poseLeft  = { dx: -0.068, dy: 0.048, dz: 0.052, rx: 0.22, ry:  0.46, rz:  0.44 };
     const poseRight = { dx: -0.045, dy: 0.038, dz: 0.032, rx: 0.14, ry: -0.34, rz: -0.58 };
 
     if (p < 0.22) {
       const k = easeInOut(p / 0.22);
-      off.dx = lerp(0, poseLeft.dx, k);
-      off.dy = lerp(0, poseLeft.dy, k);
-      off.dz = lerp(0, poseLeft.dz, k);
-      off.rx = lerp(0, poseLeft.rx, k);
-      off.ry = lerp(0, poseLeft.ry, k);
-      off.rz = lerp(0, poseLeft.rz, k);
+      off.dx = lerp(0, poseLeft.dx, k); off.dy = lerp(0, poseLeft.dy, k); off.dz = lerp(0, poseLeft.dz, k);
+      off.rx = lerp(0, poseLeft.rx, k); off.ry = lerp(0, poseLeft.ry, k); off.rz = lerp(0, poseLeft.rz, k);
     } else if (p < 0.56) {
       Object.assign(off, poseLeft);
       const k = (p - 0.22) / 0.34;
@@ -996,20 +1288,12 @@ function applyWarzoneInspectPose(p) {
       const k = (p - 0.56) / 0.28;
       const rollT = easeInOut(clamp01(k / 0.52));
       const floatS = Math.sin(k * Math.PI) * 0.01;
-      off.dx = lerp(poseLeft.dx, poseRight.dx, rollT);
-      off.dy = lerp(poseLeft.dy, poseRight.dy, rollT) + floatS;
-      off.dz = lerp(poseLeft.dz, poseRight.dz, rollT);
-      off.rx = lerp(poseLeft.rx, poseRight.rx, rollT);
-      off.ry = lerp(poseLeft.ry, poseRight.ry, rollT);
-      off.rz = lerp(poseLeft.rz, poseRight.rz, rollT);
+      off.dx = lerp(poseLeft.dx, poseRight.dx, rollT); off.dy = lerp(poseLeft.dy, poseRight.dy, rollT) + floatS; off.dz = lerp(poseLeft.dz, poseRight.dz, rollT);
+      off.rx = lerp(poseLeft.rx, poseRight.rx, rollT); off.ry = lerp(poseLeft.ry, poseRight.ry, rollT); off.rz = lerp(poseLeft.rz, poseRight.rz, rollT);
     } else {
       const k = easeInOut((p - 0.84) / 0.16);
-      off.dx = lerp(poseRight.dx, 0, k);
-      off.dy = lerp(poseRight.dy, 0, k);
-      off.dz = lerp(poseRight.dz, 0, k);
-      off.rx = lerp(poseRight.rx, 0, k);
-      off.ry = lerp(poseRight.ry, 0, k);
-      off.rz = lerp(poseRight.rz, 0, k);
+      off.dx = lerp(poseRight.dx, 0, k); off.dy = lerp(poseRight.dy, 0, k); off.dz = lerp(poseRight.dz, 0, k);
+      off.rx = lerp(poseRight.rx, 0, k); off.ry = lerp(poseRight.ry, 0, k); off.rz = lerp(poseRight.rz, 0, k);
     }
   }
   return off;
@@ -1024,12 +1308,8 @@ function applyWarzoneReloadPose(p) {
     const mr = VM.m4MagRest;
 
     let cant = p < 0.14 ? easeOut(p / 0.14) : p < 0.85 ? 1 : 1 - easeInOut((p - 0.85) / 0.15);
-    off.dx = -0.055 * cant;
-    off.dy = 0.025 * cant;
-    off.dz = 0.04 * cant;
-    off.rx = 0.24 * cant;
-    off.ry = 0.18 * cant;
-    off.rz = 0.48 * cant;
+    off.dx = -0.055 * cant; off.dy = 0.025 * cant; off.dz = 0.04 * cant;
+    off.rx = 0.24 * cant; off.ry = 0.18 * cant; off.rz = 0.48 * cant;
 
     if (p < 0.16) {
       const k = easeInOut(p / 0.16);
@@ -1043,12 +1323,7 @@ function applyWarzoneReloadPose(p) {
       VM.m4LeftArm.position.set(-0.04 - k * 0.07, -0.15 - k * 0.24, -0.06 + k * 0.05);
       VM.m4LeftArm.rotation.set(0.42 + k * 0.25, -0.25, -0.1);
       off.dy -= Math.sin(k * Math.PI) * 0.014;
-
-      if (k > 0.72 && !f.dropped) {
-        f.dropped = true;
-        spawnDroppedMagazine(false);
-        VM.m4Mag.visible = false;
-      }
+      if (k > 0.72 && !f.dropped) { f.dropped = true; spawnDroppedMagazine(false); VM.m4Mag.visible = false; }
     } else if (p < 0.65) {
       const k = easeInOut((p - 0.38) / 0.27);
       VM.m4Mag.visible = (k > 0.18);
@@ -1057,19 +1332,11 @@ function applyWarzoneReloadPose(p) {
       VM.m4Mag.rotation.x = (1 - lift) * 0.28;
       VM.m4LeftArm.position.set(-0.11 + lift * 0.07, -0.39 + lift * 0.24, -0.01 - lift * 0.05);
       VM.m4LeftArm.rotation.set(0.65 - lift * 0.25, -0.25, -0.1);
-
       if (k > 0.54 && !f.slide) { f.slide = true; SFX.magInsert(false); }
       if (k > 0.84 && !f.slap)  { f.slap = true; SFX.magSlap(false); VM.sp.jumpY.impulse(0.55); VM.sp.recoilX.impulse(0.9); }
-      if (k > 0.82) {
-        const jolt = Math.sin(((k - 0.82) / 0.18) * Math.PI);
-        off.dy += jolt * 0.026;
-        off.rx += jolt * 0.07;
-      }
+      if (k > 0.82) { const jolt = Math.sin(((k - 0.82) / 0.18) * Math.PI); off.dy += jolt * 0.026; off.rx += jolt * 0.07; }
     } else if (p < 0.86) {
-      VM.m4Mag.visible = true;
-      VM.m4Mag.position.set(mr.x, mr.y, mr.z);
-      VM.m4Mag.rotation.set(0, 0, 0);
-
+      VM.m4Mag.visible = true; VM.m4Mag.position.set(mr.x, mr.y, mr.z); VM.m4Mag.rotation.set(0, 0, 0);
       const k = (p - 0.65) / 0.21;
       if (k < 0.30) {
         const s = easeOut(k / 0.30);
@@ -1080,8 +1347,7 @@ function applyWarzoneReloadPose(p) {
         const pull = easeOut((k - 0.30) / 0.42);
         VM.m4Bolt.position.z = pull * 0.078;
         VM.m4LeftArm.position.set(-0.08, 0.02, -0.03 + pull * 0.082);
-        off.dz += pull * 0.028;
-        off.rz += pull * 0.10;
+        off.dz += pull * 0.028; off.rz += pull * 0.10;
       } else {
         if (!f.release) { f.release = true; SFX.boltRelease(false); VM.sp.recoilZ.impulse(-0.55); }
         const snap = easeOut((k - 0.72) / 0.28);
@@ -1100,21 +1366,14 @@ function applyWarzoneReloadPose(p) {
     const mr = VM.pMagRest;
 
     let cant = p < 0.16 ? easeOut(p / 0.16) : p < 0.84 ? 1 : 1 - easeInOut((p - 0.84) / 0.16);
-    off.dx = -0.04 * cant;
-    off.dy = 0.03 * cant;
-    off.rx = 0.34 * cant;
-    off.rz = 0.52 * cant;
+    off.dx = -0.04 * cant; off.dy = 0.03 * cant; off.rx = 0.34 * cant; off.rz = 0.52 * cant;
 
     if (p < 0.28) {
       if (!f.out && p > 0.06) { f.out = true; SFX.magOut(true); VM.sp.jumpY.impulse(-0.2); }
       const k = easeOut(p / 0.28);
       VM.pistolMag.position.set(mr.x, mr.y - k * 0.24, mr.z + k * 0.06);
       VM.pLeftArm.position.set(lerp(lr.x, -0.14, k), lerp(lr.y, -0.32, k), lerp(lr.z, 0.08, k));
-      if (k > 0.65 && !f.dropped) {
-        f.dropped = true;
-        spawnDroppedMagazine(true);
-        VM.pistolMag.visible = false;
-      }
+      if (k > 0.65 && !f.dropped) { f.dropped = true; spawnDroppedMagazine(true); VM.pistolMag.visible = false; }
     } else if (p < 0.60) {
       const k = easeInOut((p - 0.28) / 0.32);
       VM.pistolMag.visible = (k > 0.15);
@@ -1123,13 +1382,9 @@ function applyWarzoneReloadPose(p) {
       VM.pLeftArm.position.set(lerp(-0.14, -0.02, lift), lerp(-0.32, -0.14, lift), lerp(0.08, 0.06, lift));
       if (k > 0.50 && !f.slide) { f.slide = true; SFX.magInsert(true); }
       if (k > 0.82 && !f.slap)  { f.slap = true; SFX.magSlap(true); VM.sp.jumpY.impulse(0.6); }
-      if (k > 0.80) {
-        const jolt = Math.sin(((k - 0.80) / 0.20) * Math.PI);
-        off.dy += jolt * 0.03;
-      }
+      if (k > 0.80) off.dy += Math.sin(((k - 0.80) / 0.20) * Math.PI) * 0.03;
     } else if (p < 0.86) {
-      VM.pistolMag.visible = true;
-      VM.pistolMag.position.set(mr.x, mr.y, mr.z);
+      VM.pistolMag.visible = true; VM.pistolMag.position.set(mr.x, mr.y, mr.z);
       const k = (p - 0.60) / 0.26;
       if (k < 0.35) {
         const s = easeOut(k / 0.35);
@@ -1156,7 +1411,7 @@ function applyWarzoneReloadPose(p) {
   return off;
 }
 
-// ==================== TACTICAL ENEMY BOTS ====================
+// ==================== TACTICAL ENEMY BOTS (WITH WARZONE ARMOR) ====================
 function createBot(index) {
   const g = new THREE.Group();
   const armorMat = new THREE.MeshLambertMaterial({ color: 0x232933 });
@@ -1166,7 +1421,7 @@ function createBot(index) {
 
   const botObj = {
     name: BOT_NAMES[index % BOT_NAMES.length],
-    mesh: g, hitMeshes: [], hp: 100, alive: true,
+    mesh: g, hitMeshes: [], hp: 100, armor: 100, alive: true,
     respawnTimer: 0, fireCd: 1.0 + Math.random(), lastShotTime: -10,
     strafeDir: Math.random() < 0.5 ? -1 : 1, strafeTimer: 1.5,
     patrolTarget: new THREE.Vector3(), walkPhase: Math.random() * 6
@@ -1216,7 +1471,10 @@ function respawnBot(bot) {
     if (d > bestD) { bestD = d; best = sp; }
   }
   bot.mesh.position.set(best.x + (Math.random() - 0.5) * 2, 0, best.z + (Math.random() - 0.5) * 2);
-  bot.hp = 100; bot.alive = true; bot.mesh.visible = true;
+  bot.hp = 100;
+  bot.armor = 100; // 2 Warzone Armor Plates on Bots
+  bot.alive = true;
+  bot.mesh.visible = true;
   bot.fireCd = 0.9 + Math.random() * 0.6;
   pickBotPatrol(bot);
 }
@@ -1234,7 +1492,38 @@ function hasLineOfSight(fromVec, toVec) {
   return raycaster.intersectObjects(MAP_SOLIDS, false).length === 0;
 }
 
-// ==================== SHOOTING, TRACERS, HITMARKERS & RELOAD ====================
+// ==================== DIRECTIONAL DAMAGE INDICATOR (360° LIVE TRACKING) ====================
+function addDamageIndicator(attackerPos, isArmorHit) {
+  if (!attackerPos) return;
+  const container = document.getElementById("dmg-indicators");
+  if (!container) return;
+
+  const el = document.createElement("div");
+  el.className = "dmg-arc" + (isArmorHit ? " armor-hit" : "");
+  container.appendChild(el);
+
+  const item = { x: attackerPos.x, z: attackerPos.z, life: 1.15, maxLife: 1.15, el };
+  dmgIndicators.push(item);
+  if (dmgIndicators.length > 6) {
+    const old = dmgIndicators.shift();
+    old.el.remove();
+  }
+  updateSingleDamageIndicator(item);
+}
+
+function updateSingleDamageIndicator(item) {
+  const dx = item.x - P.pos.x;
+  const dz = item.z - P.pos.z;
+  const fwdX = -Math.sin(P.yaw), fwdZ = -Math.cos(P.yaw);
+  const rgtX =  Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
+  const dotF = dx * fwdX + dz * fwdZ;
+  const dotR = dx * rgtX + dz * rgtZ;
+  const deg = Math.atan2(dotR, dotF) * (180 / Math.PI);
+  item.el.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  item.el.style.opacity = clamp01(item.life / item.maxLife).toFixed(2);
+}
+
+// ==================== SHOOTING, ARMOR BREAK FEEDBACK & RELOAD ====================
 function spawnTracer(startPos, endPos, color = 0xffe066) {
   const geo = new THREE.BufferGeometry().setFromPoints([startPos, endPos]);
   const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
@@ -1254,15 +1543,30 @@ function spawnImpact(pos, color = 0xfef08a, scale = 0.14) {
 }
 
 let hmTimeout = null;
-function showHitmarker(isHead, isKill) {
+function showHitmarker(isHead, isKill, hitArmor = false) {
   const el = document.getElementById("hitmarker");
-  el.classList.remove("kill", "head", "show");
+  el.classList.remove("kill", "head", "armor", "show");
   void el.offsetWidth;
   if (isKill) el.classList.add("kill");
   else if (isHead) el.classList.add("head");
+  else if (hitArmor) el.classList.add("armor");
   el.classList.add("show");
   clearTimeout(hmTimeout);
-  hmTimeout = setTimeout(() => el.classList.remove("show"), 140);
+  hmTimeout = setTimeout(() => el.classList.remove("show"), 150);
+}
+
+let badgeTimeout = null;
+function showArmorBadge(isBreak) {
+  const el = document.getElementById("armor-badge");
+  if (!el) return;
+  el.classList.remove("show-hit", "show-break");
+  el.innerHTML = isBreak ? SVG_ARMOR_BREAK : SVG_ARMOR_HIT;
+  void el.offsetWidth;
+  el.classList.add(isBreak ? "show-break" : "show-hit");
+  clearTimeout(badgeTimeout);
+  badgeTimeout = setTimeout(() => {
+    el.classList.remove("show-hit", "show-break");
+  }, isBreak ? 560 : 210);
 }
 
 function addKillfeed(killer, victim, weapon, isHead, isEnemyKill = false) {
@@ -1277,17 +1581,19 @@ function addKillfeed(killer, victim, weapon, isHead, isEnemyKill = false) {
 }
 
 let streakTimeout = null;
-function showStreakBanner(text) {
+function showStreakBanner(text, color = "#facc15") {
   const el = document.getElementById("streak-banner");
   el.textContent = text;
+  el.style.color = color;
   el.style.opacity = "1";
   clearTimeout(streakTimeout);
-  streakTimeout = setTimeout(() => { el.style.opacity = "0"; }, 2200);
+  streakTimeout = setTimeout(() => { el.style.opacity = "0"; }, 2100);
 }
 
 function fireWeapon() {
   if (!P.alive || P.matchOver || P.reloading || P.switchState !== "none" || P.fireCd > 0 || !P.pos) return;
   if (P.inspecting) cancelInspect();
+  if (P.plating) cancelPlating();
 
   const w = WEAPONS[P.wIdx];
   if (P.ammo[P.wIdx] <= 0) {
@@ -1347,12 +1653,37 @@ function fireWeapon() {
     endPoint = hit.point;
     const { bot, isHead } = hit.object.userData;
     const dmg = Math.round(w.dmg * (isHead ? w.headMult : 1.0));
-    bot.hp -= dmg;
-    spawnImpact(hit.point, isHead ? 0xfacc15 : 0xef4444, isHead ? 0.19 : 0.13);
+
+    // Apply damage through Bot Armor first (Warzone style!)
+    const hadArmor = bot.armor > 0;
+    let armorBroke = false;
+    if (hadArmor) {
+      if (bot.armor > dmg) {
+        bot.armor -= dmg;
+      } else {
+        const overflow = dmg - bot.armor;
+        bot.armor = 0;
+        bot.hp -= overflow;
+        armorBroke = true;
+      }
+    } else {
+      bot.hp -= dmg;
+    }
+
+    const impactColor = armorBroke ? 0x7dd3fc : hadArmor ? 0x38bdf8 : isHead ? 0xfacc15 : 0xef4444;
+    spawnImpact(hit.point, impactColor, armorBroke ? 0.24 : isHead ? 0.19 : 0.13);
 
     const killed = bot.hp <= 0;
-    showHitmarker(isHead, killed);
-    SFX.hitmarker(isHead, killed);
+    showHitmarker(isHead, killed, hadArmor);
+    if (armorBroke) {
+      showArmorBadge(true);
+      SFX.armorBreak(false);
+    } else if (hadArmor) {
+      showArmorBadge(false);
+      SFX.hitmarker(isHead, killed, true);
+    } else {
+      SFX.hitmarker(isHead, killed, false);
+    }
 
     if (killed) handleBotKilled(bot, w.name, isHead);
   } else if (wallHits.length > 0) {
@@ -1371,6 +1702,9 @@ function handleBotKilled(bot, weaponName, isHead) {
   bot.alive = false;
   bot.mesh.visible = false;
   bot.respawnTimer = 3.2;
+
+  // Drop a glowing blue Armor Plate on the ground to loot!
+  spawnArmorPlateDrop(bot.mesh.position);
 
   P.kills++;
   P.streak++;
@@ -1396,23 +1730,26 @@ function startReload() {
   const w = WEAPONS[P.wIdx];
   if (P.reloading || P.switchState !== "none" || P.ammo[P.wIdx] >= w.magSize || P.reserve[P.wIdx] <= 0) return;
   if (P.inspecting) cancelInspect();
+  if (P.plating) cancelPlating();
   P.reloading = true;
   P.reloadTimer = w.reloadTime;
   P.reloadFlags = { out: false, dropped: false, slide: false, slap: false, pull: false, release: false };
   P.ads = false;
   document.getElementById("btn-ads").classList.remove("active");
-  document.getElementById("reload-bar-wrap").style.display = "block";
+  setProgressBar(true, "RELOADING...", 0, false);
 }
 
 function switchWeapon(idx) {
-  if (idx === P.wIdx || !P.alive || !m4Model) return;
-  if (P.switchState !== "none" && P.pendingWIdx === idx) return;
+  if (idx === P.wIdx && P.switchState === "none") return;
+  if (!P.alive || !m4Model) return;
+  if (P.switchState === "down" && P.pendingWIdx === idx) return;
 
   if (P.inspecting) cancelInspect();
+  if (P.plating) cancelPlating();
   P.reloading = false;
   P.ads = false;
   resetWeaponRig();
-  document.getElementById("reload-bar-wrap").style.display = "none";
+  setProgressBar(false);
   document.getElementById("btn-ads").classList.remove("active");
 
   P.pendingWIdx = idx;
@@ -1438,6 +1775,7 @@ function cancelSlide(withPop = true) {
 function triggerSlide() {
   if (!P.alive || !P.pos || P.pos.y > 0.06) return;
   if (P.inspecting) cancelInspect();
+  if (P.plating) cancelPlating();
   if (P.sliding) {
     if (P.slideTimer < 0.44) cancelSlide(true);
     return;
@@ -1486,21 +1824,48 @@ function activateUAV() {
   P.uavTimer = 22.0;
   document.getElementById("btn-uav").style.display = "none";
   document.getElementById("uav-tag").style.display = "block";
-  showStreakBanner("UAV ONLINE — ENEMIES REVEALED");
-  SFX.hitmarker(true, false);
+  showStreakBanner("UAV ONLINE — ENEMIES REVEALED", "#38bdf8");
+  SFX.hitmarker(true, false, false);
 }
 
-function hurtPlayer(dmg, attackerName) {
+function hurtPlayer(dmg, attackerName, attackerPos) {
   if (!P.alive || P.matchOver) return;
-  P.hp = Math.max(0, P.hp - dmg);
   P.lastHurt = performance.now() * 0.001;
   VM.sp.recoilX.impulse(0.6);
   VM.sp.camRoll.impulse((Math.random() - 0.5) * 0.65);
 
-  const vig = document.getElementById("dmg-vignette");
-  vig.style.opacity = Math.min(0.95, 0.35 + (1 - P.hp / 100) * 0.65);
+  const hadArmor = P.armor > 0;
+  let armorAbsorbedAll = false;
+
+  if (hadArmor) {
+    if (P.armor > dmg) {
+      P.armor -= dmg;
+      armorAbsorbedAll = true;
+      P.armorFlash = 0.55;
+      SFX.armorHitSelf();
+    } else {
+      const rem = dmg - P.armor;
+      P.armor = 0;
+      P.hp = Math.max(0, P.hp - rem);
+      P.armorFlash = 0.95;
+      SFX.armorBreak(true);
+      showStreakBanner("เกราะแตก! กดปุ่มเกราะเพื่อใส่ใหม่", "#38bdf8");
+    }
+  } else {
+    P.hp = Math.max(0, P.hp - dmg);
+  }
+
+  // Spawn live 360° Directional Damage Indicator pointing toward attacker!
+  addDamageIndicator(attackerPos, armorAbsorbedAll);
+
+  if (!armorAbsorbedAll) {
+    const vig = document.getElementById("dmg-vignette");
+    vig.style.opacity = Math.min(0.95, 0.35 + (1 - P.hp / 100) * 0.65);
+  }
 
   updateHPUI();
+  updateArmorUI();
+
   if (P.hp <= 0) {
     P.alive = false;
     P.deaths++;
@@ -1508,19 +1873,21 @@ function hurtPlayer(dmg, attackerName) {
     P.firing = false;
     P.ads = false;
     P.reloading = false;
+    P.plating = false;
     P.inspecting = false;
     P.sliding = false;
     P.switchState = "none";
     VM.sp.drawY.reset(0);
     resetWeaponRig();
-    document.getElementById("reload-bar-wrap").style.display = "none";
+    setProgressBar(false);
+    document.getElementById("btn-plate").classList.remove("plating");
     document.getElementById("ui-deaths").textContent = P.deaths;
     addKillfeed(attackerName, "YOU", "RIFLE", false, true);
 
     if (P.deaths >= GOAL_KILLS) {
       endMatch(false);
     } else {
-      showStreakBanner("ELIMINATED — RESPAWNING...");
+      showStreakBanner("ELIMINATED — RESPAWNING...", "#f87171");
       setTimeout(respawnPlayer, 2200);
     }
   }
@@ -1531,18 +1898,25 @@ function respawnPlayer() {
   const sp = BOT_SPAWNS[Math.floor(Math.random() * BOT_SPAWNS.length)];
   P.pos.set(sp.x * 0.85, 0, sp.z * 0.85);
   P.velY = 0; P.wasInAir = false;
-  P.hp = 100; P.alive = true;
-  P.sliding = false; P.slideBlend = 0; P.switchState = "none";
-  P.inspecting = false;
+  P.hp = 100;
+  P.armor = MAX_ARMOR;
+  P.plates = 3;
+  P.armorFlash = 0;
+  P.alive = true;
+  P.sliding = false; P.slideBlend = 0;
+  P.inspecting = false; P.plating = false; P.reloading = false;
   P.ammo = [WEAPONS[0].magSize, WEAPONS[1].magSize];
   P.reserve = [WEAPONS[0].maxReserve, WEAPONS[1].maxReserve];
-  P.reloading = false;
-  if (VM.sp) VM.sp.drawY.reset(0);
-  resetWeaponRig();
-  document.getElementById("reload-bar-wrap").style.display = "none";
+  setProgressBar(false);
+  document.getElementById("btn-plate").classList.remove("plating");
   document.getElementById("dmg-vignette").style.opacity = 0;
+  document.getElementById("armor-vignette").style.opacity = 0;
+  dmgIndicators.forEach(d => d.el.remove());
+  dmgIndicators = [];
   updateHPUI();
+  updateArmorUI();
   updateAmmoUI();
+  startDrawRack(true);
 }
 
 function endMatch(victory) {
@@ -1563,6 +1937,8 @@ window.restartMatch = () => {
   document.getElementById("ui-deaths").textContent = "0";
   document.getElementById("btn-uav").style.display = "none";
   document.getElementById("uav-tag").style.display = "none";
+  plateDrops.forEach(d => scene.remove(d.mesh));
+  plateDrops = [];
   respawnPlayer();
   bots.forEach(respawnBot);
 };
@@ -1579,6 +1955,7 @@ window.toggleMute = () => {
 window.switchWeapon = switchWeapon;
 window.activateUAV = activateUAV;
 window.startInspect = startInspect;
+window.startPlating = startPlating;
 
 function updateAmmoUI() {
   document.getElementById("ammo-0").innerHTML = `${P.ammo[0]} <span>/ ${P.reserve[0]}</span>`;
@@ -1588,6 +1965,20 @@ function updateHPUI() {
   const fill = document.getElementById("hp-fill");
   fill.style.width = P.hp + "%";
   fill.classList.toggle("low", P.hp < 35);
+}
+function updateArmorUI() {
+  for (let i = 0; i < 3; i++) {
+    const segFill = clamp01((P.armor - i * PLATE_VAL) / PLATE_VAL) * 100;
+    const el = document.getElementById(`armor-seg-${i}`);
+    if (el) el.style.width = segFill + "%";
+  }
+  const cnt = document.getElementById("plate-count");
+  if (cnt) cnt.textContent = P.plates;
+  const btn = document.getElementById("btn-plate");
+  if (btn) {
+    btn.classList.toggle("empty", P.plates <= 0);
+    btn.classList.toggle("needs-plate", P.armor < MAX_ARMOR && P.plates > 0 && !P.plating);
+  }
 }
 
 // ==================== MOBILE MULTI-TOUCH + PC CONTROLS ====================
@@ -1607,7 +1998,7 @@ function setupInputs() {
     knob.style.transform = `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist}px))`;
     P.joyX = (Math.cos(ang) * dist) / maxR;
     P.joyY = (Math.sin(ang) * dist) / maxR;
-    P.sprinting = (P.joyY < -0.74 && !P.ads && !P.firing && !P.reloading && !P.inspecting);
+    P.sprinting = (P.joyY < -0.74 && !P.ads && !P.firing && !P.reloading && !P.inspecting && !P.plating && P.switchState === "none");
     sprintInd.style.opacity = P.sprinting ? "1" : "0";
   }
 
@@ -1692,11 +2083,13 @@ function setupInputs() {
   bindTap("btn-ads", () => {
     if (P.reloading || P.switchState !== "none") return;
     if (P.inspecting) cancelInspect();
+    if (P.plating) cancelPlating();
     P.ads = !P.ads;
     document.getElementById("btn-ads").classList.toggle("active", P.ads);
     if (VM.sp) VM.sp.jumpRot.impulse(P.ads ? -0.35 : 0.35);
   });
   bindTap("btn-reload", () => startReload());
+  bindTap("btn-plate", () => startPlating());
   bindTap("btn-jump", () => triggerJump());
   bindTap("btn-slide", () => triggerSlide());
 
@@ -1708,6 +2101,7 @@ function setupInputs() {
     P.keys[e.code] = true;
     if (e.code === "KeyR") startReload();
     if (e.code === "KeyI" || e.code === "KeyF") startInspect();
+    if (e.code === "Digit4" || e.code === "KeyG") startPlating();
     if (e.code === "Digit1") switchWeapon(0);
     if (e.code === "Digit2") switchWeapon(1);
     if (e.code === "KeyC" || e.code === "ControlLeft") triggerSlide();
@@ -1760,7 +2154,7 @@ function updateBots(dt, nowSec) {
 
       bot.fireCd -= dt;
       if (bot.fireCd <= 0) {
-        bot.fireCd = 0.55 + Math.random() * 0.55;
+        bot.fireCd = 0.52 + Math.random() * 0.52;
         bot.lastShotTime = nowSec;
         SFX.shot(false, Math.max(0.14, 0.58 - dist * 0.015), true);
 
@@ -1771,9 +2165,9 @@ function updateBots(dt, nowSec) {
         ));
         spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.25, 0)), aimEnd, 0xfb923c);
 
-        const hitChance = Math.max(0.12, 0.36 - dist * 0.008) * (P.sliding ? 0.45 : 1.0);
+        const hitChance = Math.max(0.14, 0.40 - dist * 0.008) * (P.sliding ? 0.45 : 1.0);
         if (Math.random() < hitChance) {
-          hurtPlayer(9 + Math.floor(Math.random() * 6), bot.name);
+          hurtPlayer(12 + Math.floor(Math.random() * 7), bot.name, pos);
         }
       }
     } else {
@@ -1812,6 +2206,14 @@ function drawRadar(nowSec) {
     const rx = (b.cx - P.pos.x) * sc;
     const rz = (b.cz - P.pos.z) * sc;
     ctx.fillRect(rx - (b.w * sc) / 2, rz - (b.d * sc) / 2, b.w * sc, b.d * sc);
+  });
+
+  // Dropped Armor Plates (Small Cyan Squares on Radar!)
+  ctx.fillStyle = "#38bdf8";
+  plateDrops.forEach(d => {
+    const dx = (d.mesh.position.x - P.pos.x) * sc;
+    const dz = (d.mesh.position.z - P.pos.z) * sc;
+    ctx.fillRect(dx - 2, dz - 2, 4, 4);
   });
 
   bots.forEach(bot => {
@@ -1871,6 +2273,8 @@ function startFPSGame() {
   for (let i = 0; i < 5; i++) createBot(i);
   updateAmmoUI();
   updateHPUI();
+  updateArmorUI();
+  startDrawRack(true);
 
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -1896,6 +2300,10 @@ function startFPSGame() {
     if (P.slideCd > 0) P.slideCd -= dt;
     if (P.multiTimer > 0) P.multiTimer -= dt;
     if (P.camShake > 0) P.camShake = Math.max(0, P.camShake - dt * 0.065);
+    if (P.armorFlash > 0) {
+      P.armorFlash = Math.max(0, P.armorFlash - dt * 2.8);
+      document.getElementById("armor-vignette").style.opacity = P.armorFlash.toFixed(2);
+    }
     if (P.uavTimer > 0) {
       P.uavTimer -= dt;
       if (P.uavTimer <= 0) document.getElementById("uav-tag").style.display = "none";
@@ -1905,6 +2313,9 @@ function startFPSGame() {
       if (P.muzzleTimer <= 0) { muzzleFlashMesh.visible = false; muzzleLight.intensity = 0; }
     }
 
+    // Active Weapon Action Pose: Switch / Draw-Rack / Reload / Armor Plating / Inspect
+    let actOff = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
+
     if (P.switchState === "down") {
       P.switchTimer -= dt;
       if (P.switchTimer <= 0) {
@@ -1913,23 +2324,21 @@ function startFPSGame() {
         pistolModel.visible = (P.wIdx === 1);
         document.getElementById("wcard-0").classList.toggle("active", P.wIdx === 0);
         document.getElementById("wcard-1").classList.toggle("active", P.wIdx === 1);
-        P.switchState = "up";
-        P.switchTimer = 0.16;
-        VM.sp.drawY.target = 0;
-        VM.sp.jumpRot.impulse(1.1);
+        startDrawRack(false);
       }
-    } else if (P.switchState === "up") {
+    } else if (P.switchState === "rack") {
       P.switchTimer -= dt;
-      if (P.switchTimer <= 0) P.switchState = "none";
-    }
-
-    // Active Weapon Action Pose: Reload OR Warzone Weapon Inspect
-    let actOff = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
-    if (P.reloading) {
+      const prog = clamp01(1 - P.switchTimer / P.drawDur);
+      actOff = applyWarzoneDrawRackPose(prog);
+      if (P.switchTimer <= 0) {
+        P.switchState = "none";
+        resetWeaponRig();
+      }
+    } else if (P.reloading) {
       const w = WEAPONS[P.wIdx];
       P.reloadTimer -= dt;
       const prog = clamp01(1 - P.reloadTimer / w.reloadTime);
-      document.getElementById("rl-fill").style.width = (prog * 100) + "%";
+      setProgressBar(true, "RELOADING...", prog * 100, false);
       actOff = applyWarzoneReloadPose(prog);
 
       if (P.reloadTimer <= 0) {
@@ -1939,8 +2348,31 @@ function startFPSGame() {
         P.reserve[P.wIdx] -= take;
         P.reloading = false;
         resetWeaponRig();
-        document.getElementById("reload-bar-wrap").style.display = "none";
+        setProgressBar(false);
         updateAmmoUI();
+      }
+    } else if (P.plating) {
+      P.plateTimer -= dt;
+      const prog = clamp01(1 - P.plateTimer / P.plateDur);
+      setProgressBar(true, "ARMOR PLATE...", prog * 100, true);
+      actOff = applyWarzonePlatePose(prog);
+
+      if (P.plateTimer <= 0) {
+        P.plates = Math.max(0, P.plates - 1);
+        P.armor = Math.min(MAX_ARMOR, P.armor + PLATE_VAL);
+        updateArmorUI();
+
+        // Warzone "Apply All": auto-chain next plate if still below 3 full plates!
+        if (P.armor < MAX_ARMOR && P.plates > 0) {
+          P.plateTimer = P.plateDur;
+          P.plateFlags = { velcro: false, insert: false };
+        } else {
+          P.plating = false;
+          resetWeaponRig();
+          setProgressBar(false);
+          document.getElementById("btn-plate").classList.remove("plating");
+          updateArmorUI();
+        }
       }
     } else if (P.inspecting) {
       P.inspectTimer -= dt;
@@ -1958,6 +2390,7 @@ function startFPSGame() {
 
     if (P.firing && !P.semiLocked) fireWeapon();
 
+    // Auto-Health Regen (Armor only regenerates via Armor Plates!)
     if (P.alive && P.hp < 100 && (nowSec - P.lastHurt) > 3.5) {
       P.hp = Math.min(100, P.hp + 24 * dt);
       updateHPUI();
@@ -1991,8 +2424,8 @@ function startFPSGame() {
         const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
         const fwdX = -Math.sin(P.yaw), fwdZ = -Math.cos(P.yaw);
         const rgtX = Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
-        const canTacSprint = (P.sprinting || P.keys.ShiftLeft) && ny < -0.5 && !P.ads && !P.firing && !P.reloading && !P.inspecting;
-        const spd = P.ads ? 4.3 : canTacSprint ? 9.6 : 6.9;
+        const canTacSprint = (P.sprinting || P.keys.ShiftLeft) && ny < -0.5 && !P.ads && !P.firing && !P.reloading && !P.inspecting && !P.plating && P.switchState === "none";
+        const spd = P.ads ? 4.3 : P.plating ? 5.6 : canTacSprint ? 9.6 : 6.9;
 
         P.pos.x += (fwdX * (-ny) + rgtX * nx) * spd * dt;
         P.pos.z += (fwdZ * (-ny) + rgtZ * nx) * spd * dt;
@@ -2029,9 +2462,43 @@ function startFPSGame() {
       P.eyeH += (targetEye - P.eyeH) * (1 - Math.exp(-15 * dt));
     }
 
+    // Update Dropped Armor Plate Pickups
+    for (let i = plateDrops.length - 1; i >= 0; i--) {
+      const d = plateDrops[i];
+      d.life -= dt;
+      d.plate.rotation.y += dt * 2.2;
+      d.mesh.position.y = 0.36 + Math.sin(nowSec * 3.5 + i) * 0.07;
+
+      const dist = Math.hypot(d.mesh.position.x - P.pos.x, d.mesh.position.z - P.pos.z);
+      if (P.alive && dist < 1.85 && P.plates < MAX_PLATES) {
+        const gain = Math.min(2, MAX_PLATES - P.plates);
+        P.plates += gain;
+        SFX.lootPlate();
+        updateArmorUI();
+        showStreakBanner(`เก็บแผ่นเกราะ +${gain}`, "#38bdf8");
+        scene.remove(d.mesh);
+        plateDrops.splice(i, 1);
+      } else if (d.life <= 0) {
+        scene.remove(d.mesh);
+        plateDrops.splice(i, 1);
+      }
+    }
+
+    // Update Live 360° Directional Damage Indicators
+    for (let i = dmgIndicators.length - 1; i >= 0; i--) {
+      const item = dmgIndicators[i];
+      item.life -= dt;
+      if (item.life <= 0) {
+        item.el.remove();
+        dmgIndicators.splice(i, 1);
+      } else {
+        updateSingleDamageIndicator(item);
+      }
+    }
+
     const sp = VM.sp;
     const grounded = P.pos.y <= 0.04;
-    const wantSprint = (P.sprinting && isMoving && grounded && !P.ads && !P.reloading && !P.inspecting && !P.sliding && P.switchState === "none") ? 1 : 0;
+    const wantSprint = (P.sprinting && isMoving && grounded && !P.ads && !P.reloading && !P.inspecting && !P.plating && !P.sliding && P.switchState === "none") ? 1 : 0;
 
     P.adsBlend += ((P.ads ? 1 : 0) - P.adsBlend) * (1 - Math.exp(-16 * dt));
     P.sprintBlend += (wantSprint - P.sprintBlend) * (1 - Math.exp(-11 * dt));
@@ -2070,7 +2537,8 @@ function startFPSGame() {
     }
     document.getElementById("crosshair").style.opacity = P.adsBlend > 0.62 ? "0" : "1";
 
-    const adsDamp = (1 - P.adsBlend * 0.86) * (P.inspecting ? 0.35 : 1.0);
+    const busyAnim = P.inspecting || P.plating || P.switchState === "rack";
+    const adsDamp = (1 - P.adsBlend * 0.86) * (busyAnim ? 0.35 : 1.0);
     const idleBreathY = Math.sin(nowSec * 2.1) * 0.0022 * adsDamp;
     const idleBreathX = Math.cos(nowSec * 1.05) * 0.0012 * adsDamp;
 
@@ -2091,7 +2559,7 @@ function startFPSGame() {
 
     const stX = -P.strafeSmooth * 0.014 * adsDamp;
     const stRZ = -P.strafeSmooth * 0.055 * adsDamp;
-    const hipYaw = 0.052 * (1 - P.adsBlend) * (P.inspecting ? 0 : 1);
+    const hipYaw = 0.052 * (1 - P.adsBlend) * (busyAnim ? 0 : 1);
     const drawRotX = drawY * 1.45;
 
     const gx = lerp(w.hipPos[0], w.adsPos[0], P.adsBlend)
