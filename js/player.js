@@ -1,4 +1,4 @@
-// ==================== STYLIZED ANIME SAMURAI HERO + GENSHIN-STYLE MMORPG CAMERA ====================
+// ==================== STYLIZED ANIME SAMURAI HERO + LOCKED OVER-THE-SHOULDER (OTS) CAMERA ====================
 function makeKimonoPatternTex(baseHex, accentHex) {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -68,20 +68,35 @@ function makeSleeveTex() {
   return tex;
 }
 
+function ensureReticle() {
+  if (document.getElementById("ots-reticle")) return;
+  const ret = document.createElement("div");
+  ret.id = "ots-reticle";
+  ret.style.cssText = [
+    "position:fixed", "left:50%", "top:50%",
+    "width:10px", "height:10px",
+    "transform:translate(-50%,-50%) rotate(45deg)",
+    "border:1.5px solid rgba(255,255,255,0.92)",
+    "background:rgba(253,224,71,0.85)",
+    "box-shadow:0 0 8px rgba(253,224,71,0.85), 0 0 2px rgba(0,0,0,0.9)",
+    "pointer-events:none", "z-index:8"
+  ].join(";");
+  document.body.appendChild(ret);
+}
+
 function initCameraState() {
   G.cam = {
     yaw: 0,
-    pitch: 0.24,        // Eye-level Genshin exploration angle
-    dist: 6.8,          // Ideal hero framing distance
+    pitch: 0.08,        // Locked eye-level over-the-shoulder angle
+    dist: 3.15,         // Fixed close-up framing (head to knees on left side)
+    baseDist: 3.15,
     targetYaw: 0,
-    targetPitch: 0.24,
-    targetDist: 6.8,
+    targetPitch: 0.08,
     velYaw: 0,
     velPitch: 0,
     dragging: false,
-    idleTimer: 0,
-    lookPos: new THREE.Vector3(0, 1.4, 4.2),
-    fov: 55,
+    lookPos: new THREE.Vector3(0, 1.56, 4.2),
+    fov: 52,
     shake: 0,
     prevAtkAnim: 0
   };
@@ -91,8 +106,10 @@ function initCameraState() {
 
 function buildPlayer() {
   initCameraState();
+  ensureReticle();
 
   G.player = new THREE.Group();
+  G.player.rotation.y = Math.PI; // Start facing away from camera into the scene
   G.player.add(makeBlobShadow(0.76));
 
   // Soft Cryo / Aether Ground Ring + Floating Petals/Motes
@@ -444,7 +461,7 @@ function buildPlayer() {
   G.pParts.orbCore = orbCore;
   G.pParts.orbRing1 = orbRing1;
   G.pParts.orbRing2 = orbRing2;
-  G.pParts.phys = { prevYaw: 0, swayZ: 0, flowBack: 0 };
+  G.pParts.phys = { prevYaw: Math.PI, swayZ: 0, flowBack: 0 };
 
   G.scene.add(G.player);
   refreshPlayerAppearance();
@@ -534,7 +551,7 @@ function refreshPlayerAppearance() {
   }
 }
 
-// ==================== INPUTS: JOYSTICK + GENSHIN ORBIT + 2-FINGER PINCH ZOOM ====================
+// ==================== INPUTS: JOYSTICK + LOCKED OTS SWIPE AIM ====================
 function setupInputs() {
   if (!G.cam) initCameraState();
 
@@ -570,76 +587,44 @@ function setupInputs() {
   joy.addEventListener("pointerup", endJoy);
   joy.addEventListener("pointercancel", endJoy);
 
-  // Multi-Touch Orbit & Pinch-to-Zoom on Canvas
+  // Smooth Single-Finger OTS Aim Rotation (Distance stays strictly locked)
   const cv = document.getElementById("game-canvas");
-  const camPointers = new Map();
-  let prevPinchDist = 0;
-
-  function getPinchDist() {
-    const pts = Array.from(camPointers.values());
-    if (pts.length < 2) return 0;
-    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-  }
+  let camId = null, lastX = 0, lastY = 0;
 
   cv.addEventListener("pointerdown", e => {
-    if (e.pointerId === joyId) return;
+    if (e.pointerId === joyId || camId !== null) return;
     SFX.init();
-    camPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    camId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
     G.cam.dragging = true;
-    G.cam.idleTimer = 0;
     G.cam.velYaw = 0;
     G.cam.velPitch = 0;
-    if (camPointers.size === 2) {
-      prevPinchDist = getPinchDist();
-    }
   });
 
   window.addEventListener("pointermove", e => {
-    const prev = camPointers.get(e.pointerId);
-    if (!prev) return;
-    const dx = e.clientX - prev.x;
-    const dy = e.clientY - prev.y;
-    prev.x = e.clientX;
-    prev.y = e.clientY;
-    G.cam.idleTimer = 0;
+    if (e.pointerId !== camId) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
 
-    if (camPointers.size === 1) {
-      // Single-finger smooth orbital swipe
-      const dYaw = -dx * 0.0066;
-      const dPitch = dy * 0.005;
-      G.cam.targetYaw += dYaw;
-      G.cam.targetPitch = Math.max(-0.22, Math.min(1.16, G.cam.targetPitch + dPitch));
-      G.cam.velYaw = dYaw * 16;
-      G.cam.velPitch = dPitch * 12;
-    } else if (camPointers.size >= 2) {
-      // Two-finger smooth pinch zoom
-      const curDist = getPinchDist();
-      if (prevPinchDist > 0) {
-        const delta = curDist - prevPinchDist;
-        G.cam.targetDist = Math.max(3.6, Math.min(13.0, G.cam.targetDist - delta * 0.024));
-      }
-      prevPinchDist = curDist;
-      G.cam.velYaw = 0;
-      G.cam.velPitch = 0;
-    }
+    const dYaw = -dx * 0.0062;
+    const dPitch = dy * 0.0044;
+    G.cam.targetYaw += dYaw;
+    // Locked comfortable OTS vertical look bounds
+    G.cam.targetPitch = Math.max(-0.24, Math.min(0.52, G.cam.targetPitch + dPitch));
+    G.cam.velYaw = dYaw * 12;
+    G.cam.velPitch = dPitch * 8;
   });
 
-  const endCamPointer = e => {
-    if (!camPointers.has(e.pointerId)) return;
-    camPointers.delete(e.pointerId);
-    prevPinchDist = camPointers.size >= 2 ? getPinchDist() : 0;
-    if (camPointers.size === 0) {
-      G.cam.dragging = false;
-    }
+  const endCam = e => {
+    if (e.pointerId !== camId) return;
+    camId = null;
+    G.cam.dragging = false;
   };
-  window.addEventListener("pointerup", endCamPointer);
-  window.addEventListener("pointercancel", endCamPointer);
-
-  // PC Mouse Wheel Zoom
-  cv.addEventListener("wheel", e => {
-    e.preventDefault();
-    G.cam.targetDist = Math.max(3.6, Math.min(13.0, G.cam.targetDist + e.deltaY * 0.006));
-  }, { passive: false });
+  window.addEventListener("pointerup", endCam);
+  window.addEventListener("pointercancel", endCam);
 
   // Prevent Safari Double-Tap Zoom & Instant Combat Touch
   document.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
@@ -660,85 +645,78 @@ function setupInputs() {
   window.addEventListener("keyup", e => { G.keys[e.code] = false; });
 }
 
-// ==================== GENSHIN-STYLE CAMERA UPDATE ====================
-function updateMMORPGCamera(dt, moving, ix, iy) {
+// ==================== LOCKED OVER-THE-SHOULDER (OTS) CAMERA ====================
+function updateOTSCamera(dt, moving) {
   const cam = G.cam;
   if (!cam) return;
 
-  // 1. Subtle Combat Impact Micro-Shake on Heavy Combo 3
+  // 1. Subtle Combat Impact Shake on Heavy Combo 3
   if (G.atkAnim > cam.prevAtkAnim && G.atkType === 3) {
-    cam.shake = 0.14;
+    cam.shake = 0.1;
   }
   cam.prevAtkAnim = G.atkAnim;
-  if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 0.9);
+  if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 0.85);
 
-  // 2. Smooth Swipe Inertia after releasing finger
-  if (!cam.dragging) {
-    cam.idleTimer += dt;
-    if (Math.abs(cam.velYaw) > 0.001 || Math.abs(cam.velPitch) > 0.001) {
-      cam.targetYaw += cam.velYaw * dt;
-      cam.targetPitch = Math.max(-0.22, Math.min(1.16, cam.targetPitch + cam.velPitch * dt));
-      const decay = Math.exp(-9.5 * dt);
-      cam.velYaw *= decay;
-      cam.velPitch *= decay;
-    }
-
-    // Gentle Genshin-like Auto-Follow when running sideways (never fights when walking toward camera)
-    if (moving && Math.abs(ix) > 0.35 && iy < 0.35 && cam.idleTimer > 1.35 && G.atkAnim <= 0) {
-      const behindYaw = G.player.rotation.y + Math.PI;
-      let diff = behindYaw - cam.targetYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      cam.targetYaw += diff * Math.min(1, dt * 0.85);
-    }
+  // 2. Smooth Inertia Decay after Swipe
+  if (!cam.dragging && (Math.abs(cam.velYaw) > 0.001 || Math.abs(cam.velPitch) > 0.001)) {
+    cam.targetYaw += cam.velYaw * dt;
+    cam.targetPitch = Math.max(-0.24, Math.min(0.52, cam.targetPitch + cam.velPitch * dt));
+    const decay = Math.exp(-11 * dt);
+    cam.velYaw *= decay;
+    cam.velPitch *= decay;
   }
 
-  // 3. Frame-Rate Independent Smooth Damping
-  const rotSmooth = 1 - Math.exp(-15 * dt);
-  const distSmooth = 1 - Math.exp(-10 * dt);
+  // 3. Crisp Frame-Rate Independent Damping
+  const rotSmooth = 1 - Math.exp(-18 * dt);
   cam.yaw += (cam.targetYaw - cam.yaw) * rotSmooth;
   cam.pitch += (cam.targetPitch - cam.pitch) * rotSmooth;
 
-  // Slight dynamic pullback on Dash for action speed feel
-  const dashExtra = G.dashTimer > 0 ? 0.9 : 0;
-  cam.dist += ((cam.targetDist + dashExtra) - cam.dist) * distSmooth;
+  // Distance stays locked at OTS close-up (tiny pullback only during Dash)
+  const targetDist = cam.baseDist + (G.dashTimer > 0 ? 0.48 : 0);
+  cam.dist += (targetDist - cam.dist) * (1 - Math.exp(-12 * dt));
 
-  // Sync globals used by movement math
   G.camYaw = cam.yaw;
   G.camPitch = cam.pitch;
 
-  // 4. Dynamic Look-At Framing (Higher focus on face when zoomed in, scenic horizon when zoomed out)
-  const zoomT = Math.max(0, Math.min(1, (cam.dist - 3.6) / (12.0 - 3.6)));
-  const targetY = G.player.position.y + (1.52 - zoomT * 0.22);
-  const desiredLook = new THREE.Vector3(G.player.position.x, targetY, G.player.position.z);
+  // 4. Right-Shoulder Offset (places character cleanly in the left third of screen)
+  const rightX = Math.cos(cam.yaw);
+  const rightZ = -Math.sin(cam.yaw);
 
-  // Snap immediately on portal teleport, otherwise soft spring follow
-  if (cam.lookPos.distanceTo(desiredLook) > 12) {
+  // Responsive horizontal offset so framing looks great on both landscape & portrait
+  const halfH = cam.dist * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5));
+  const halfW = halfH * G.camera.aspect;
+  const shoulderOffset = Math.min(0.88, halfW * 0.34);
+
+  // Focus point near upper back / shoulder height (shows character from head to knees/shins)
+  const desiredLook = new THREE.Vector3(
+    G.player.position.x + rightX * shoulderOffset,
+    G.player.position.y + 1.56,
+    G.player.position.z + rightZ * shoulderOffset
+  );
+
+  if (cam.lookPos.distanceTo(desiredLook) > 10) {
     cam.lookPos.copy(desiredLook);
   } else {
-    const followSmooth = 1 - Math.exp(-12.5 * dt);
-    cam.lookPos.lerp(desiredLook, followSmooth);
+    cam.lookPos.lerp(desiredLook, 1 - Math.exp(-18 * dt));
   }
 
-  // 5. Spherical Orbit Position + Ground Floor Protection (allows looking up at sky cleanly)
+  // 5. Spherical OTS Orbit behind Right Shoulder + Ground Protection
   const cosP = Math.cos(cam.pitch);
   const sinP = Math.sin(cam.pitch);
-  let effectiveDist = cam.dist;
+  let effDist = cam.dist;
+  let cy = cam.lookPos.y + sinP * effDist;
 
-  // Prevent ground clipping when pitching low to look upward
-  let cy = cam.lookPos.y + sinP * effectiveDist;
-  if (cy < 0.45) {
+  if (cy < 0.55) {
     if (sinP < -0.02) {
-      const maxAllowedDist = (cam.lookPos.y - 0.45) / (-sinP);
-      effectiveDist = Math.max(2.2, Math.min(effectiveDist, maxAllowedDist));
+      const maxDist = (cam.lookPos.y - 0.55) / (-sinP);
+      effDist = Math.max(1.8, Math.min(effDist, maxDist));
     }
-    cy = 0.45;
+    cy = 0.55;
   }
 
-  let cx = cam.lookPos.x + Math.sin(cam.yaw) * cosP * effectiveDist;
-  let cz = cam.lookPos.z + Math.cos(cam.yaw) * cosP * effectiveDist;
+  let cx = cam.lookPos.x + Math.sin(cam.yaw) * cosP * effDist;
+  let cz = cam.lookPos.z + Math.cos(cam.yaw) * cosP * effDist;
 
-  // Apply micro hit-shake if active
   if (cam.shake > 0.001) {
     cx += (Math.random() - 0.5) * cam.shake;
     cy += (Math.random() - 0.5) * cam.shake;
@@ -748,9 +726,9 @@ function updateMMORPGCamera(dt, moving, ix, iy) {
   G.camera.position.set(cx, cy, cz);
   G.camera.lookAt(cam.lookPos);
 
-  // 6. Dynamic Action FOV (Normal 55 -> Run 57.5 -> Dash 64)
-  const desiredFov = G.dashTimer > 0 ? 64 : moving ? 57.5 : 55;
-  cam.fov += (desiredFov - cam.fov) * (1 - Math.exp(-8 * dt));
+  // 6. Cinematic Locked FOV (52 Idle -> 54.5 Run -> 60 Dash)
+  const desiredFov = G.dashTimer > 0 ? 60 : moving ? 54.5 : 52;
+  cam.fov += (desiredFov - cam.fov) * (1 - Math.exp(-9 * dt));
   if (Math.abs(G.camera.fov - cam.fov) > 0.05) {
     G.camera.fov = cam.fov;
     G.camera.updateProjectionMatrix();
@@ -766,26 +744,30 @@ function updatePlayer(dt) {
   const mag = Math.hypot(ix, iy);
   const moving = mag > 0.08;
 
+  const fwdX = -Math.sin(G.camYaw), fwdZ = -Math.cos(G.camYaw);
+  const rightX = Math.cos(G.camYaw), rightZ = -Math.sin(G.camYaw);
+
   if (G.dashTimer > 0) {
     G.dashTimer -= dt;
     G.player.position.x += Math.sin(G.player.rotation.y) * 24 * dt;
     G.player.position.z += Math.cos(G.player.rotation.y) * 24 * dt;
   } else if (moving) {
     const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
-    const fwdX = -Math.sin(G.camYaw), fwdZ = -Math.cos(G.camYaw);
-    const rightX = Math.cos(G.camYaw), rightZ = -Math.sin(G.camYaw);
     const mx = fwdX * (-ny) + rightX * nx;
     const mz = fwdZ * (-ny) + rightZ * nx;
-    const speed = 10.5;
+    // Slightly calmer backstep speed for natural OTS feel
+    const speed = ny > 0.4 ? 7.8 : 10.2;
     G.player.position.x += mx * speed * dt;
     G.player.position.z += mz * speed * dt;
-    if (G.atkAnim <= 0) {
-      const targetYaw = Math.atan2(mx, mz);
-      let diff = targetYaw - G.player.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      G.player.rotation.y += diff * Math.min(1, dt * 14);
-    }
+  }
+
+  // Lock character facing forward along camera aim direction (Shift-Lock / OTS style)
+  if (G.atkAnim <= 0) {
+    const aimYaw = G.cam.yaw + Math.PI;
+    let diff = aimYaw - G.player.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    G.player.rotation.y += diff * Math.min(1, dt * 16);
   }
 
   G.player.position.x = Math.max(-22, Math.min(72, G.player.position.x));
@@ -801,7 +783,8 @@ function updatePlayer(dt) {
 
   const targetFlow = G.dashTimer > 0 ? 1.55 : moving ? Math.min(1, mag) : 0;
   phys.flowBack += (targetFlow - phys.flowBack) * Math.min(1, dt * 8.5);
-  const targetSway = Math.max(-0.65, Math.min(0.65, -yawDelta * 4.5));
+  const strafePush = moving ? -ix * 0.32 : 0;
+  const targetSway = Math.max(-0.65, Math.min(0.65, -yawDelta * 4.5 + strafePush));
   phys.swayZ += (targetSway - phys.swayZ) * Math.min(1, dt * 9);
 
   // Aura & Buff Visuals
@@ -826,7 +809,7 @@ function updatePlayer(dt) {
     G.pParts.orbRing2.rotation.y -= dt * 3.0;
   }
 
-  // Body & Limb Animation
+  // Body & Limb Animation (with smooth OTS Strafe & Backstep support)
   let legPhase = 0;
   if (G.atkAnim > 0) {
     G.atkAnim -= dt;
@@ -854,20 +837,25 @@ function updatePlayer(dt) {
     G.pParts.swordGroup.rotation.set(1.52, -0.24, 0);
     G.pParts.armL.rotation.set(0.75, 0, 0.42);
   } else if (moving) {
-    G.runCycle += dt * 11.2;
+    const backstep = iy > 0.3;
+    G.runCycle += dt * (backstep ? -9.5 : 11.2);
     legPhase = Math.sin(G.runCycle);
-    G.pParts.body.position.y = Math.abs(legPhase) * 0.085;
-    G.pParts.upperBody.rotation.set(0.16, legPhase * 0.09, legPhase * 0.035);
-    G.pParts.legL.rotation.x = legPhase * 0.72;
-    G.pParts.legR.rotation.x = -legPhase * 0.72;
-    G.pParts.armL.rotation.set(-legPhase * 0.62, 0, 0.24);
+    G.pParts.body.position.y = Math.abs(legPhase) * 0.08;
+    G.pParts.upperBody.rotation.set(
+      backstep ? -0.05 : 0.14,
+      -ix * 0.24 + legPhase * 0.06,
+      -ix * 0.08 + legPhase * 0.03
+    );
+    G.pParts.legL.rotation.x = legPhase * 0.68;
+    G.pParts.legR.rotation.x = -legPhase * 0.68;
+    G.pParts.armL.rotation.set(-legPhase * 0.58, 0, 0.24);
     G.pParts.armR.rotation.set(0.55 + legPhase * 0.12, 0, -0.36);
     G.pParts.swordGroup.rotation.set(1.48, -0.22, 0);
   } else {
     G.runCycle += dt * 2.2;
     const breath = Math.sin(G.runCycle);
     G.pParts.body.position.y = breath * 0.02;
-    G.pParts.upperBody.rotation.set(0.02 + breath * 0.015, -0.1, 0);
+    G.pParts.upperBody.rotation.set(0.02 + breath * 0.015, -0.12, 0);
     G.pParts.legL.rotation.x *= 0.82;
     G.pParts.legR.rotation.x *= 0.82;
     G.pParts.armL.rotation.set(-0.08 + breath * 0.03, 0, 0.22);
@@ -882,7 +870,7 @@ function updatePlayer(dt) {
   G.pParts.ponyChain.forEach((joint, i) => {
     const wave = Math.sin(t * (3.2 + phys.flowBack * 6.5) - i * 0.85);
     if (i === 0) {
-      joint.rotation.x = 0.22 + phys.flowBack * 0.62 + runWave + wind * 0.6;
+      joint.rotation.x = 0.2 + phys.flowBack * 0.56 + runWave + wind * 0.6;
       joint.rotation.z = phys.swayZ * 0.55 + wave * (0.04 + phys.flowBack * 0.05);
     } else {
       joint.rotation.x = 0.06 + phys.flowBack * (0.14 - i * 0.02) + wave * (0.045 + phys.flowBack * 0.09);
@@ -923,6 +911,6 @@ function updatePlayer(dt) {
     s.rotation.x = phys.flowBack * 0.22 + Math.sin(t * 5 + i) * (0.04 + phys.flowBack * 0.06);
   });
 
-  // Update Genshin-Style MMORPG Camera
-  updateMMORPGCamera(dt, moving, ix, iy);
+  // Update Locked Over-The-Shoulder Camera
+  updateOTSCamera(dt, moving);
 }
