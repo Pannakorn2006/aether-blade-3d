@@ -6,12 +6,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>STRIKE OPS 3D - Warzone Mobile FPS</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
   <div id="dmg-vignette"></div>
   <div id="armor-vignette"></div>
+  <div id="ultra-flash"></div>
 
   <!-- 360° Directional Damage Indicator Ring -->
   <div id="dmg-indicators"></div>
@@ -31,6 +32,22 @@
     <div class="hm hm4"></div>
   </div>
   <div id="armor-badge"></div>
+
+  <!-- Warzone Supply Box Hold / Ground Loot Pickup Card -->
+  <div id="interact-wrap">
+    <button id="btn-interact" type="button">
+      <div id="interact-ico">📦</div>
+      <div class="interact-info">
+        <div class="interact-top">
+          <span id="interact-tag">ULTRA</span>
+          <span id="interact-action">กดค้างเปิดกล่อง</span>
+        </div>
+        <div id="interact-name">กล่องเสบียง ULTRA</div>
+        <div id="interact-sub">ปืนระดับสูง + เกราะ + กระสุน</div>
+      </div>
+      <div id="interact-prog-track"><div id="interact-prog-fill"></div></div>
+    </button>
+  </div>
 
   <!-- Reload / Armor Plate Progress -->
   <div id="reload-bar-wrap">
@@ -96,11 +113,11 @@
       <div class="hp-wrap"><div id="hp-fill"></div></div>
       <div class="weapon-dock interactive">
         <button class="w-card active" id="wcard-0" onclick="switchWeapon(0)">
-          <div class="w-name">M4A1 RED DOT</div>
+          <div class="w-name" id="wname-0">M4A1 RED DOT</div>
           <div class="w-ammo" id="ammo-0">30 <span>/ 150</span></div>
         </button>
         <button class="w-card" id="wcard-1" onclick="switchWeapon(1)">
-          <div class="w-name">M1911 PISTOL</div>
+          <div class="w-name" id="wname-1">M1911 PISTOL</div>
           <div class="w-ammo" id="ammo-1">12 <span>/ 60</span></div>
         </button>
       </div>
@@ -138,6 +155,6 @@
   </div>
 
   <script src="js/map.js?v=2"></script>
-  <script src="js/game.js?v=10"></script>
+  <script src="js/game.js?v=11"></script>
 </body>
 </html>
