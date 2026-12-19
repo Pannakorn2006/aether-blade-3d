@@ -16,23 +16,17 @@ html, body {
 /* ==================== LOBBY BACKGROUND ==================== */
 .bg-sky {
   position: absolute; inset: 0;
-  background: linear-gradient(180deg, #4ec0ff 0%, #9ee7ff 52%, #e4f8d6 74%);
+  background-color: #55b9d4;
+  background-image:
+    url("img/lobby-bg.jpg?v=1"),
+    url("img/lobby-bg.png?v=1"),
+    url("img/lobby-bg.jpeg?v=1"),
+    linear-gradient(180deg, #4ec0ff 0%, #9ee7ff 52%, #e4f8d6 74%);
+  background-size: cover;
+  background-position: center 45%;
+  background-repeat: no-repeat;
 }
-.cloud {
-  position: absolute; background: rgba(255,255,255,0.86); border-radius: 99px;
-  box-shadow: 24px 8px 0 6px rgba(255,255,255,0.82), -20px 10px 0 2px rgba(255,255,255,0.78);
-}
-.c1 { width: 92px; height: 28px; top: 15%; left: 12%; animation: drift 32s linear infinite; }
-.c2 { width: 110px; height: 32px; top: 18%; left: 58%; animation: drift 42s linear infinite; }
-.c3 { width: 72px; height: 24px; top: 28%; left: 82%; animation: drift 28s linear infinite; }
-@keyframes drift { 0%{transform:translateX(0)} 50%{transform:translateX(34px)} 100%{transform:translateX(0)} }
-
-.bg-hill {
-  position: absolute; left: -12%; right: -12%; bottom: -8%; height: 62%;
-  background: radial-gradient(ellipse at 50% 0%, #86d947 0%, #5cb82a 48%, #3c8f1d 100%);
-  border-top: 4px solid #a7ef5d;
-  border-radius: 50% 50% 0 0 / 26% 26% 0 0;
-}
+.cloud, .bg-hill { display: none; }
 
 /* ==================== TOP BAR (RESOURCES LEFT + PROFILE TOP-RIGHT) ==================== */
 .top-bar {
