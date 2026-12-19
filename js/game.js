@@ -1,4 +1,4 @@
-// ==================== STRIKE OPS 3D - CALL OF DUTY STYLE FPS ENGINE (v0.1) ====================
+// ==================== STRIKE OPS 3D - CALL OF DUTY STYLE FPS ENGINE (v0.1.1) ====================
 const GOAL_KILLS = 30;
 const BOT_NAMES = ["GHOST-AI", "VIPER-04", "REAPER", "KESTREL", "NOMAD-7", "SPECTRE"];
 
@@ -38,7 +38,6 @@ const SFX = {
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
 
-    // Punchy gunshot noise crack
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const flt = this.ctx.createBiquadFilter();
@@ -51,7 +50,6 @@ const SFX = {
     src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
     src.start(t); src.stop(t + 0.14);
 
-    // Low-end mechanical thump
     const osc = this.ctx.createOscillator();
     const og = this.ctx.createGain();
     osc.type = "triangle";
@@ -104,7 +102,7 @@ const SFX = {
   }
 };
 
-// ==================== GAME STATE ====================
+// ==================== GAME STATE (SAFE BEFORE THREE.JS LOADS) ====================
 let scene, camera, renderer, raycaster;
 let gunRoot, m4Model, pistolModel, muzzleFlashMesh, muzzleLight;
 let bots = [], fxList = [];
@@ -116,7 +114,7 @@ let sensLevels = [
 let sensIdx = 1;
 
 const P = {
-  pos: new THREE.Vector3(0, 0, 17),
+  pos: null,
   velY: 0,
   yaw: 0,
   pitch: 0,
@@ -152,7 +150,7 @@ const P = {
   sprinting: false,
   sliding: false,
   slideTimer: 0,
-  slideDir: new THREE.Vector3(),
+  slideDir: null,
   bobPhase: 0
 };
 
@@ -163,28 +161,23 @@ function buildM4A1() {
   const gunMetal  = new THREE.MeshPhongMaterial({ color: 0x333c4a, specular: 0x94a3b8, shininess: 80 });
   const tanGrip   = new THREE.MeshLambertMaterial({ color: 0x7c6a52 });
 
-  // Upper & Lower Receiver
   const rec = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.078, 0.28), darkMetal);
-  // Handguard + Tactical Rails
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.064, 0.24), gunMetal);
   guard.position.set(0, 0.006, -0.24);
   const rail = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.46), darkMetal);
   rail.position.set(0, 0.044, -0.10);
-  // Barrel & Flash Hider
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.22, 10), darkMetal);
   barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.01, -0.44);
   const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.05, 8), darkMetal);
   muzzle.rotation.x = Math.PI / 2; muzzle.position.set(0, 0.01, -0.56);
-  // Curved Magazine
   const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.16, 0.064), tanGrip);
   mag.position.set(0, -0.105, -0.07); mag.rotation.x = 0.22;
-  // Angled Foregrip & Stock
   const fgrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.09, 8), tanGrip);
   fgrip.position.set(0, -0.065, -0.25); fgrip.rotation.x = -0.15;
   const stock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.18), tanGrip);
   stock.position.set(0, -0.01, 0.20);
 
-  // See-Through Tactical Red Dot Reflex Sight (center at Y = +0.095 for dead-center ADS!)
+  // See-Through Tactical Red Dot Reflex Sight
   const optBase = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.022, 0.075), darkMetal);
   optBase.position.set(0, 0.058, -0.02);
   const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.052, 0.05), darkMetal);
@@ -220,7 +213,6 @@ function buildPistol() {
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.12, 0.055), gripMat);
   grip.position.set(0, -0.075, 0.045); grip.rotation.x = 0.24;
 
-  // Tritium Green Iron Sights (aligned at Y = +0.048 for ADS)
   const frontDot = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.006), glowMat);
   frontDot.position.set(0, 0.046, -0.15);
   const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.006), glowMat);
@@ -237,7 +229,6 @@ function setupViewmodel() {
   pistolModel = buildPistol();
   pistolModel.visible = false;
 
-  // Muzzle Flash Star + Light
   muzzleFlashMesh = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.09, 0),
     new THREE.MeshBasicMaterial({ color: 0xffdd55, transparent: true, opacity: 0.92 })
@@ -259,7 +250,7 @@ function createBot(index) {
   const g = new THREE.Group();
   const armorMat = new THREE.MeshLambertMaterial({ color: 0x232933 });
   const vestMat  = new THREE.MeshLambertMaterial({ color: 0x3b4252 });
-  const visorMat = new THREE.MeshBasicMaterial({ color: 0xef4444 }); // Red tactical visor pops clearly
+  const visorMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
   const skinMat  = new THREE.MeshLambertMaterial({ color: 0xdcb89b });
 
   const botObj = {
@@ -284,25 +275,21 @@ function createBot(index) {
     return m;
   }
 
-  // Legs
   const legL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.26), armorMat));
   legL.position.set(-0.18, 0.39, 0);
   const legR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.26), armorMat));
   legR.position.set(0.18, 0.39, 0);
-  // Torso + Tactical Vest + Red Shoulder Markers
   const torso = tag(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), vestMat));
   torso.position.set(0, 1.12, 0);
   const lightL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.38), visorMat);
   lightL.position.set(-0.32, 1.4, 0);
   const lightR = lightL.clone(); lightR.position.x = 0.32;
-  // Arms + Rifle
   const armL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), armorMat));
   armL.position.set(-0.42, 1.12, 0.12); armL.rotation.x = -0.8;
   const armR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), armorMat));
   armR.position.set(0.42, 1.12, 0.12); armR.rotation.x = -0.8;
   const gun = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.75), new THREE.MeshLambertMaterial({ color: 0x111827 }));
   gun.position.set(0.26, 1.18, 0.52);
-  // Head + Helmet + Glowing Red Visor (Headshot Target!)
   const head = tag(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.40, 0.38), skinMat), true);
   head.position.set(0, 1.68, 0);
   const helm = tag(new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.44), armorMat), true);
@@ -318,7 +305,6 @@ function createBot(index) {
 }
 
 function respawnBot(bot) {
-  // Pick spawn point furthest from player
   let best = BOT_SPAWNS[0], bestD = -1;
   for (let i = 0; i < 4; i++) {
     const sp = BOT_SPAWNS[Math.floor(Math.random() * BOT_SPAWNS.length)];
@@ -399,7 +385,7 @@ function showStreakBanner(text) {
 }
 
 function fireWeapon() {
-  if (!P.alive || P.matchOver || P.reloading || P.fireCd > 0) return;
+  if (!P.alive || P.matchOver || P.reloading || P.fireCd > 0 || !P.pos) return;
   const w = WEAPONS[P.wIdx];
   if (P.ammo[P.wIdx] <= 0) {
     SFX.empty();
@@ -407,13 +393,11 @@ function fireWeapon() {
     return;
   }
 
-  // Consume ammo & set cadence
   P.ammo[P.wIdx]--;
   P.fireCd = 60 / w.rpm;
   P.sprinting = false;
   if (!w.auto) P.semiLocked = true;
 
-  // Audio, Recoil & Muzzle Flash
   SFX.shot(w.id === "pistol", 1.0);
   P.recoilZ = Math.min(0.11, P.recoilZ + w.recoilKick);
   P.recoilRot = Math.min(0.22, P.recoilRot + 0.085);
@@ -425,12 +409,10 @@ function fireWeapon() {
   muzzleFlashMesh.position.z = w.id === "m4" ? -0.60 : -0.24;
   muzzleLight.intensity = 2.4;
 
-  // Crosshair bloom pop
   const ch = document.getElementById("crosshair");
   ch.style.transform = "translate(-50%,-50%) scale(1.32)";
   setTimeout(() => { ch.style.transform = "translate(-50%,-50%) scale(1)"; }, 75);
 
-  // Raycast Bullet with Realistic Hip vs ADS Spread
   const sp = P.ads ? w.adsSpread : w.hipSpread;
   const sx = (Math.random() - 0.5) * sp * 2;
   const sy = (Math.random() - 0.5) * sp * 2;
@@ -510,7 +492,7 @@ function startReload() {
 }
 
 function switchWeapon(idx) {
-  if (idx === P.wIdx || !P.alive) return;
+  if (idx === P.wIdx || !P.alive || !m4Model) return;
   P.wIdx = idx;
   P.reloading = false;
   P.ads = false;
@@ -655,7 +637,6 @@ function setupInputs() {
   joy.addEventListener("pointerup", endJoy);
   joy.addEventListener("pointercancel", endJoy);
 
-  // Canvas Touch Look
   const cv = document.getElementById("game-canvas");
   let lookId = null, lookX = 0, lookY = 0;
 
@@ -680,7 +661,7 @@ function setupInputs() {
   window.addEventListener("pointerup", endLook);
   window.addEventListener("pointercancel", endLook);
 
-  // Right Fire Button (Hold to Shoot + Drag to Aim at the same time like CoD Mobile!)
+  // Right Fire Button (Hold to Shoot + Drag to Aim simultaneously)
   const fireR = document.getElementById("btn-fire-r");
   let fireRId = null, frX = 0, frY = 0;
   fireR.addEventListener("pointerdown", e => {
@@ -705,14 +686,13 @@ function setupInputs() {
   fireR.addEventListener("pointerup", endFireR);
   fireR.addEventListener("pointercancel", endFireR);
 
-  // Left Fire Button (for claw/hip-fire players)
+  // Left Fire Button
   const fireL = document.getElementById("btn-fire-l");
   fireL.addEventListener("pointerdown", e => { e.preventDefault(); SFX.init(); P.firing = true; P.semiLocked = false; fireWeapon(); });
   const endFireL = () => { P.firing = false; P.semiLocked = false; };
   fireL.addEventListener("pointerup", endFireL);
   fireL.addEventListener("pointercancel", endFireL);
 
-  // Instant Tap Action Buttons (Zero Safari Double-Tap Zoom)
   function bindTap(id, fn) {
     const el = document.getElementById(id);
     el.addEventListener("touchstart", e => { e.preventDefault(); SFX.init(); fn(); }, { passive: false });
@@ -726,10 +706,10 @@ function setupInputs() {
   });
   bindTap("btn-reload", () => startReload());
   bindTap("btn-jump", () => {
-    if (P.pos.y <= 0.02 && P.alive) { P.velY = 7.6; P.sliding = false; }
+    if (P.pos && P.pos.y <= 0.02 && P.alive) { P.velY = 7.6; P.sliding = false; }
   });
   bindTap("btn-slide", () => {
-    if (!P.alive || P.pos.y > 0.05 || P.sliding) return;
+    if (!P.alive || !P.pos || P.pos.y > 0.05 || P.sliding) return;
     P.sliding = true;
     P.slideTimer = 0.52;
     P.ads = false;
@@ -737,18 +717,16 @@ function setupInputs() {
     P.slideDir.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
   });
 
-  // Prevent Safari Zoom Gestures
   document.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
   document.addEventListener("gesturechange", e => e.preventDefault(), { passive: false });
   document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
 
-  // PC Keyboard Support
   window.addEventListener("keydown", e => {
     P.keys[e.code] = true;
     if (e.code === "KeyR") startReload();
     if (e.code === "Digit1") switchWeapon(0);
     if (e.code === "Digit2") switchWeapon(1);
-    if (e.code === "Space" && P.pos.y <= 0.02) P.velY = 7.6;
+    if (e.code === "Space" && P.pos && P.pos.y <= 0.02) P.velY = 7.6;
   });
   window.addEventListener("keyup", e => { P.keys[e.code] = false; });
 }
@@ -771,7 +749,6 @@ function updateBots(dt, nowSec) {
     const canSee = P.alive && dist < 32 && hasLineOfSight(botEye, playerEye);
 
     if (canSee) {
-      // Face player and strafe tactically
       bot.mesh.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
       bot.strafeTimer -= dt;
       if (bot.strafeTimer <= 0) {
@@ -792,7 +769,6 @@ function updateBots(dt, nowSec) {
         pos.z += perpZ * moveSpd * 0.85 * dt;
       }
 
-      // Bot Burst Fire
       bot.fireCd -= dt;
       if (bot.fireCd <= 0) {
         bot.fireCd = 0.55 + Math.random() * 0.55;
@@ -806,14 +782,12 @@ function updateBots(dt, nowSec) {
         ));
         spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.25, 0)), aimEnd, 0xfb923c);
 
-        // Fair accuracy so player can outgun & dodge
         const hitChance = Math.max(0.12, 0.36 - dist * 0.008) * (P.sliding ? 0.5 : 1.0);
         if (Math.random() < hitChance) {
           hurtPlayer(9 + Math.floor(Math.random() * 6), bot.name);
         }
       }
     } else {
-      // Patrol toward waypoint
       const toPt = bot.patrolTarget.clone().sub(pos);
       toPt.y = 0;
       if (toPt.length() < 2.2) {
@@ -828,7 +802,6 @@ function updateBots(dt, nowSec) {
 
     resolveMapCollision(pos, 0.55);
 
-    // Leg walk swing
     bot.walkPhase += dt * 9;
     bot.legL.rotation.x = Math.sin(bot.walkPhase) * 0.55;
     bot.legR.rotation.x = -Math.sin(bot.walkPhase) * 0.55;
@@ -843,9 +816,8 @@ function drawRadar(nowSec) {
 
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(P.yaw); // Rotate radar with player view (CoD style)
+  ctx.rotate(P.yaw);
 
-  // Draw Container Layout on Radar
   ctx.fillStyle = "rgba(148, 163, 184, 0.34)";
   MAP_COLLIDERS.forEach(b => {
     const rx = (b.cx - P.pos.x) * sc;
@@ -853,7 +825,6 @@ function drawRadar(nowSec) {
     ctx.fillRect(rx - (b.w * sc) / 2, rz - (b.d * sc) / 2, b.w * sc, b.d * sc);
   });
 
-  // Draw Enemy Red Dots (when firing recently OR when UAV is online!)
   bots.forEach(bot => {
     if (!bot.alive) return;
     const revealed = P.uavTimer > 0 || (nowSec - bot.lastShotTime) < 2.6;
@@ -867,7 +838,6 @@ function drawRadar(nowSec) {
   });
   ctx.restore();
 
-  // Player Vision Cone & Center Arrow
   ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
   ctx.beginPath();
   ctx.moveTo(cx, cy);
@@ -882,6 +852,15 @@ function drawRadar(nowSec) {
 }
 
 function startFPSGame() {
+  if (typeof buildArenaMap !== "function") {
+    showStreakBanner("ไม่พบไฟล์ js/map.js กรุณาเช็กชื่อไฟล์บน GitHub");
+    return;
+  }
+
+  // Initialize Three.js vectors safely AFTER Three.js is loaded
+  P.pos = new THREE.Vector3(0, 0, 17);
+  P.slideDir = new THREE.Vector3();
+
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 140);
   camera.rotation.order = "YXZ";
@@ -925,7 +904,6 @@ function startFPSGame() {
       fpsCnt = 0; fpsAcc = 0;
     }
 
-    // Cooldowns & Timers
     if (P.fireCd > 0) P.fireCd -= dt;
     if (P.multiTimer > 0) P.multiTimer -= dt;
     if (P.uavTimer > 0) {
@@ -937,7 +915,6 @@ function startFPSGame() {
       if (P.muzzleTimer <= 0) { muzzleFlashMesh.visible = false; muzzleLight.intensity = 0; }
     }
 
-    // Reloading Progress
     if (P.reloading) {
       const w = WEAPONS[P.wIdx];
       P.reloadTimer -= dt;
@@ -954,17 +931,14 @@ function startFPSGame() {
       }
     }
 
-    // Auto-Fire when holding fire button
     if (P.firing && !P.semiLocked) fireWeapon();
 
-    // Call of Duty Auto-Health Regeneration (after 3.5s out of combat)
     if (P.alive && P.hp < 100 && (nowSec - P.lastHurt) > 3.5) {
       P.hp = Math.min(100, P.hp + 24 * dt);
       updateHPUI();
       document.getElementById("dmg-vignette").style.opacity = Math.max(0, (1 - P.hp / 100) * 0.5);
     }
 
-    // Player Movement, Jump & Slide
     if (P.alive && !P.matchOver) {
       let ix = P.joyX, iy = P.joyY;
       if (P.keys.KeyW || P.keys.ArrowUp) iy -= 1;
@@ -989,24 +963,20 @@ function startFPSGame() {
         P.bobPhase += dt * (P.sprinting ? 13 : 9.5);
       }
 
-      // Gravity & Jump
       P.velY -= 22 * dt;
       P.pos.y += P.velY * dt;
       if (P.pos.y < 0) { P.pos.y = 0; P.velY = 0; }
       resolveMapCollision(P.pos, 0.55);
 
-      // Smooth Eye Height (Slide Crouch vs Standing)
       const targetEye = P.sliding ? 0.92 : 1.66;
       P.eyeH += (targetEye - P.eyeH) * Math.min(1, dt * 14);
     }
 
-    // Apply Camera Position & Rotation (with subtle Slide Tilt)
     camera.position.set(P.pos.x, P.pos.y + P.eyeH, P.pos.z);
     camera.rotation.y = P.yaw;
     camera.rotation.x = P.pitch;
     camera.rotation.z += ((P.sliding ? -0.09 : 0) - camera.rotation.z) * Math.min(1, dt * 10);
 
-    // Smooth ADS Weapon Lerp, FOV Zoom, Walk Bob & Reload Tilt
     const w = WEAPONS[P.wIdx];
     P.adsBlend += ((P.ads ? 1 : 0) - P.adsBlend) * Math.min(1, dt * 14);
     const targetFov = 72 + (w.adsFov - 72) * P.adsBlend + (P.sprinting ? 5 : 0);
@@ -1036,7 +1006,6 @@ function startFPSGame() {
       (P.sprinting ? 0.18 : 0) * (1 - P.adsBlend)
     );
 
-    // Update Bots & FX
     updateBots(dt, nowSec);
     for (let i = fxList.length - 1; i >= 0; i--) {
       const f = fxList[i];
@@ -1066,7 +1035,10 @@ function startFPSGame() {
   let i = 0;
   function next() {
     if (typeof THREE !== "undefined") { startFPSGame(); return; }
-    if (i >= cdns.length) return;
+    if (i >= cdns.length) {
+      showStreakBanner("โหลดเอนจิน 3D ไม่สำเร็จ กรุณารีเฟรช");
+      return;
+    }
     const s = document.createElement("script");
     s.src = cdns[i++];
     s.onload = () => typeof THREE !== "undefined" ? startFPSGame() : next();
