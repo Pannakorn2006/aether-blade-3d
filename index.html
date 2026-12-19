@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>STRIKE OPS 3D - Warzone Mobile FPS</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -58,12 +58,12 @@
       <div id="streak-banner">DOUBLE KILL!</div>
     </div>
 
-    <!-- Top Right: FPS, Inspect, Sensitivity, Mute & Killfeed -->
+    <!-- Top Right: Compact FPS, Inspect, Sensitivity, Mute & Killfeed -->
     <div id="top-right">
       <div class="util-row interactive">
         <div class="chip-fps" id="ui-fps">60 FPS</div>
-        <button class="mini-btn" id="btn-inspect" onclick="startInspect()">🔍 ตรวจปืน</button>
-        <button class="mini-btn" id="btn-sens" onclick="cycleSens()">ความไว: กลาง</button>
+        <button class="mini-btn" id="btn-inspect" onclick="startInspect()">🔍 ตรวจ</button>
+        <button class="mini-btn" id="btn-sens" onclick="cycleSens()">ไว: กลาง</button>
         <button class="mini-btn" id="btn-mute" onclick="toggleMute()">🔊</button>
       </div>
       <div id="killfeed"></div>
@@ -138,6 +138,6 @@
   </div>
 
   <script src="js/map.js?v=2"></script>
-  <script src="js/game.js?v=9"></script>
+  <script src="js/game.js?v=10"></script>
 </body>
 </html>
