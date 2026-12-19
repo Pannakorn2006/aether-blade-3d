@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>STRIKE OPS 3D - Mobile FPS</title>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <title>STRIKE OPS 3D - Warzone Mobile FPS</title>
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
   <div id="dmg-vignette"></div>
+  <div id="armor-vignette"></div>
 
-  <!-- Center Crosshair & CoD Hitmarker -->
+  <!-- 360° Directional Damage Indicator Ring -->
+  <div id="dmg-indicators"></div>
+
+  <!-- Center Crosshair, Hitmarker & Warzone Armor Break Badge -->
   <div id="crosshair">
     <div class="ch-line ch-t"></div>
     <div class="ch-line ch-b"></div>
@@ -26,8 +30,9 @@
     <div class="hm hm3"></div>
     <div class="hm hm4"></div>
   </div>
+  <div id="armor-badge"></div>
 
-  <!-- Reload Progress -->
+  <!-- Reload / Armor Plate Progress -->
   <div id="reload-bar-wrap">
     <div id="reload-txt">RELOADING...</div>
     <div class="rl-track"><div id="rl-fill"></div></div>
@@ -64,10 +69,15 @@
       <div id="killfeed"></div>
     </div>
 
-    <!-- Bottom Left: Left Fire, UAV Streak & Joystick -->
+    <!-- Bottom Left: Left Fire, Armor Plate, UAV & Joystick -->
     <div id="bottom-left">
       <div class="left-actions interactive">
         <button id="btn-fire-l">ยิง</button>
+        <button id="btn-plate" aria-label="ใส่เกราะ">
+          <svg viewBox="0 0 24 24"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 2.18l6 2.25v4.66c0 4.01-2.66 7.77-6 8.83-3.34-1.06-6-4.82-6-8.83V6.43l6-2.25z"/></svg>
+          <span>เกราะ</span>
+          <span id="plate-count">3</span>
+        </button>
         <button id="btn-uav" onclick="activateUAV()">📡 เปิด UAV</button>
       </div>
       <div id="joy-zone" class="interactive">
@@ -76,8 +86,13 @@
       </div>
     </div>
 
-    <!-- Bottom Center: HP Bar & Weapon Switcher -->
+    <!-- Bottom Center: 3-Plate Armor Bar, HP Bar & Weapon Switcher -->
     <div id="bottom-center">
+      <div class="armor-row">
+        <div class="armor-seg"><div class="armor-fill" id="armor-seg-0"></div></div>
+        <div class="armor-seg"><div class="armor-fill" id="armor-seg-1"></div></div>
+        <div class="armor-seg"><div class="armor-fill" id="armor-seg-2"></div></div>
+      </div>
       <div class="hp-wrap"><div id="hp-fill"></div></div>
       <div class="weapon-dock interactive">
         <button class="w-card active" id="wcard-0" onclick="switchWeapon(0)">
@@ -123,6 +138,6 @@
   </div>
 
   <script src="js/map.js?v=2"></script>
-  <script src="js/game.js?v=7"></script>
+  <script src="js/game.js?v=9"></script>
 </body>
 </html>
