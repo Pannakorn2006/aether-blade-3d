@@ -1,4 +1,4 @@
-// ==================== STRIKE OPS 3D - FPS ENGINE v0.2.1 (WARZONE AUDIO + TACTICAL ARMS + RELOAD) ====================
+// ==================== STRIKE OPS 3D - FPS ENGINE v0.3 (PC WARZONE SPRING PHYSICS & MOVEMENT) ====================
 const GOAL_KILLS = 30;
 const BOT_NAMES = ["GHOST-AI", "VIPER-04", "REAPER", "KESTREL", "NOMAD-7", "SPECTRE"];
 
@@ -6,14 +6,14 @@ const WEAPONS = [
   {
     id: "m4", name: "M4A1", dmg: 26, headMult: 2.1, rpm: 680,
     magSize: 30, maxReserve: 150, reloadTime: 1.9, auto: true,
-    hipSpread: 0.032, adsSpread: 0.004, recoilPitch: 0.016, recoilKick: 0.052,
-    hipPos: [0.21, -0.21, -0.35], adsPos: [0, -0.095, -0.23], adsFov: 48
+    hipSpread: 0.030, adsSpread: 0.0038, recoilPitch: 0.015, recoilKick: 0.055,
+    hipPos: [0.20, -0.20, -0.34], adsPos: [0, -0.095, -0.22], adsFov: 48
   },
   {
     id: "pistol", name: "M1911", dmg: 34, headMult: 2.3, rpm: 340,
     magSize: 12, maxReserve: 60, reloadTime: 1.38, auto: false,
-    hipSpread: 0.022, adsSpread: 0.005, recoilPitch: 0.025, recoilKick: 0.068,
-    hipPos: [0.19, -0.19, -0.36], adsPos: [0, -0.048, -0.27], adsFov: 56
+    hipSpread: 0.020, adsSpread: 0.0045, recoilPitch: 0.024, recoilKick: 0.070,
+    hipPos: [0.18, -0.185, -0.35], adsPos: [0, -0.048, -0.26], adsFov: 56
   }
 ];
 
@@ -22,10 +22,33 @@ function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 function easeOut(t) { t = clamp01(t); return 1 - Math.pow(1 - t, 3); }
 function easeInOut(t) { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
 
+// ==================== SUB-STEPPED SPRING PHYSICS (BUTTERY SMOOTH AT 30/60/120 FPS) ====================
+class Spring {
+  constructor(stiffness = 190, damping = 20) {
+    this.val = 0;
+    this.vel = 0;
+    this.target = 0;
+    this.k = stiffness;
+    this.d = damping;
+  }
+  impulse(v) { this.vel += v; }
+  reset(v = 0) { this.val = v; this.vel = 0; this.target = v; }
+  update(dt) {
+    const steps = dt > 0.016 ? 2 : 1;
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const f = (this.target - this.val) * this.k - this.vel * this.d;
+      this.vel += f * h;
+      this.val += this.vel * h;
+    }
+    return this.val;
+  }
+}
+
 // ==================== WARZONE-STYLE PROCEDURAL TACTICAL AUDIO ENGINE ====================
 const SFX = {
   ctx: null, muted: false, noiseBuf: null,
-  master: null, reverb: null, reverbSend: null, punchCurve: null,
+  master: null, reverb: null, punchCurve: null,
 
   init() {
     if (!this.ctx) {
@@ -34,7 +57,6 @@ const SFX = {
       const ctx = new AC();
       this.ctx = ctx;
 
-      // Master Dynamics Compressor for punchy, loud-yet-clean Warzone mix
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.knee.value = 18;
@@ -48,14 +70,12 @@ const SFX = {
       master.connect(comp);
       this.master = master;
 
-      // White Noise Buffer (0.65s)
       const nLen = Math.floor(ctx.sampleRate * 0.65);
       const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
       const nData = nBuf.getChannelData(0);
       for (let i = 0; i < nLen; i++) nData[i] = Math.random() * 2 - 1;
       this.noiseBuf = nBuf;
 
-      // Soft Saturation Curve for crisp gunshot transient snap
       const curve = new Float32Array(256);
       for (let i = 0; i < 256; i++) {
         const x = (i * 2) / 256 - 1;
@@ -63,7 +83,6 @@ const SFX = {
       }
       this.punchCurve = curve;
 
-      // Procedural Outdoor Container-Yard Slapback Reverb (0.62s)
       const irLen = Math.floor(ctx.sampleRate * 0.62);
       const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
@@ -89,7 +108,6 @@ const SFX = {
     if (this.ctx.state === "suspended") this.ctx.resume();
   },
 
-  // Helper: Filtered Noise Burst
   noiseBurst(t, dur, filterType, fStart, fEnd, q, vol, toReverb = false, saturate = false) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
@@ -120,7 +138,6 @@ const SFX = {
     src.stop(t + dur + 0.015);
   },
 
-  // Helper: Pitched Percussive / Metallic Tone
   tone(t, dur, type, fStart, fEnd, vol, toReverb = false) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
@@ -137,7 +154,6 @@ const SFX = {
     osc.stop(t + dur + 0.012);
   },
 
-  // ===== WARZONE LAYERED GUNSHOT (M4A1 5.56mm & M1911 .45 ACP) =====
   shot(isPistol = false, vol = 1.0, isDistant = false) {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
@@ -145,47 +161,61 @@ const SFX = {
     const jitter = 0.96 + Math.random() * 0.08;
 
     if (isDistant) {
-      // Distant gunfire: muffled pop + container yard echo
       this.noiseBurst(t, 0.12, "bandpass", 720 * jitter, 240, 0.9, 0.36 * vol, true, true);
       this.tone(t, 0.08, "triangle", 130 * jitter, 42, 0.25 * vol, true);
       return;
     }
 
     if (!isPistol) {
-      // M4A1 Warzone Punch:
-      // 1. Supersonic Crack (razor-sharp high transient)
       this.noiseBurst(t, 0.026, "highpass", 2400 * jitter, 4200, 0.7, 0.52 * vol, false, true);
-      // 2. Gas Blast & Barrel Bark (heavy mid-low body sweeping down)
       this.noiseBurst(t, 0.115, "lowpass", 2200 * jitter, 320, 1.1, 0.58 * vol, true, true);
-      // 3. Chest-Thumping Sub Bass Kick
       this.tone(t, 0.095, "sine", 165 * jitter, 36, 0.62 * vol, false);
       this.tone(t, 0.055, "triangle", 280 * jitter, 65, 0.26 * vol, false);
-      // 4. Crisp Metallic Bolt Carrier Clack (delayed 11ms)
       this.noiseBurst(t + 0.011, 0.024, "bandpass", 3600 * jitter, 2600, 3.2, 0.18 * vol, false, false);
     } else {
-      // M1911 .45 ACP Heavy Bark:
-      // 1. Sharp Snap Crack
       this.noiseBurst(t, 0.022, "highpass", 2800 * jitter, 4800, 0.8, 0.48 * vol, false, true);
-      // 2. Dense .45 Muzzle Pop
       this.noiseBurst(t, 0.095, "bandpass", 1450 * jitter, 420, 0.85, 0.55 * vol, true, true);
-      // 3. Tight Heavy Punch
       this.tone(t, 0.085, "sine", 210 * jitter, 48, 0.56 * vol, false);
-      // 4. Crisp Steel Slide Clack
       this.noiseBurst(t + 0.014, 0.028, "bandpass", 4100 * jitter, 2900, 3.8, 0.22 * vol, false, false);
     }
   },
 
-  // ===== WARZONE TACTICAL RELOAD FOLEY =====
+  // Movement Foley: Tactical Boots, Landing Thump & Asphalt Slide
+  step(sprint = false) {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const j = 0.9 + Math.random() * 0.2;
+    this.tone(t, 0.045, "sine", (sprint ? 105 : 85) * j, 36, sprint ? 0.11 : 0.065);
+    this.noiseBurst(t, 0.04, "bandpass", 950 * j, 450, 1.4, sprint ? 0.075 : 0.04);
+  },
+
+  land() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 0.09, "sine", 120, 34, 0.24);
+    this.noiseBurst(t, 0.075, "lowpass", 1100, 320, 1.1, 0.15);
+    this.noiseBurst(t + 0.02, 0.04, "bandpass", 2600, 1600, 2.2, 0.06); // gear rattle
+  },
+
+  slide() {
+    if (this.muted) return;
+    this.init(); if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Initial tactical knee-drop thump + gravel/asphalt scrape
+    this.tone(t, 0.08, "sine", 135, 42, 0.19);
+    this.noiseBurst(t, 0.42, "bandpass", 1850, 620, 0.9, 0.19, true);
+    this.noiseBurst(t + 0.03, 0.28, "highpass", 2600, 1400, 0.8, 0.08);
+  },
+
   magOut(isPistol = false) {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // 1. Metallic Mag Release Catch Click ("Tink!")
     this.tone(t, 0.018, "triangle", isPistol ? 3600 : 3100, 1800, 0.14);
     this.noiseBurst(t, 0.018, "bandpass", 4200, 2800, 4.0, 0.22);
-    // 2. Polymer/Metal Magazine Sliding Out Friction ("Shhhhk")
     this.noiseBurst(t + 0.025, isPistol ? 0.09 : 0.12, "bandpass", 1350, 2650, 2.6, 0.18);
-    // 3. Hollow Magwell Unseat Pop
     this.tone(t + 0.08, 0.045, "sine", 340, 165, 0.13);
   },
 
@@ -193,7 +223,6 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Smooth Magazine Sliding Up Into Magwell
     this.noiseBurst(t, 0.075, "bandpass", 1200, 2350, 2.8, 0.17);
     this.tone(t + 0.03, 0.035, "triangle", isPistol ? 620 : 480, 740, 0.09);
   },
@@ -202,10 +231,8 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // 1. Crisp Metallic Latch Lock ("Ca-CLICK!")
     this.noiseBurst(t, 0.026, "bandpass", 3200, 4800, 3.6, 0.28);
     this.tone(t, 0.022, "triangle", 2200, 1250, 0.16);
-    // 2. Solid Tactical Palm Slap / Mag Seating Thump ("THUMP-CLACK!")
     this.tone(t + 0.018, 0.075, "sine", isPistol ? 195 : 155, 52, 0.42);
     this.noiseBurst(t + 0.015, 0.045, "bandpass", 920, 420, 1.5, 0.26, false, true);
     this.noiseBurst(t + 0.028, 0.022, "bandpass", 4400, 3100, 4.2, 0.20);
@@ -215,10 +242,8 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Metallic Charging Handle / Slide Pulled Back Against Spring ("Zz-CHIK!")
     this.noiseBurst(t, 0.095, "bandpass", isPistol ? 2200 : 1750, isPistol ? 3900 : 3200, 3.6, 0.24);
     this.tone(t + 0.01, 0.06, "sawtooth", 780, 1180, 0.07);
-    // Rear Sear Catch Click
     this.noiseBurst(t + 0.075, 0.022, "bandpass", 4600, 3200, 4.5, 0.22);
     this.tone(t + 0.075, 0.018, "triangle", 2900, 1750, 0.12);
   },
@@ -227,7 +252,6 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Heavy Spring-Driven Steel Bolt Slam Forward ("KA-CHAK!")
     this.tone(t, 0.06, "sine", isPistol ? 320 : 250, 75, 0.34);
     this.noiseBurst(t, 0.04, "bandpass", 1850, 950, 2.2, 0.32, false, true);
     this.noiseBurst(t + 0.014, 0.036, "bandpass", 4800, 3400, 4.2, 0.28, true, false);
@@ -238,7 +262,6 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Empty Magazine Clattering on Concrete Asphalt
     this.tone(t, 0.045, "triangle", 460, 190, 0.14 * vol);
     this.noiseBurst(t, 0.04, "bandpass", 1900, 950, 2.4, 0.16 * vol, true);
   },
@@ -248,7 +271,6 @@ const SFX = {
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const f = 5200 + Math.random() * 1400;
-    // Subtle High Brass Shell Casing Ting on Ground
     this.tone(t, 0.035, "sine", f, f * 0.94, 0.038 * vol);
     this.tone(t + 0.008, 0.025, "triangle", f * 1.28, f * 1.2, 0.022 * vol);
   },
@@ -257,26 +279,21 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.noiseBurst(t, 0.08, "bandpass", 850, 1650, 1.4, 0.12);
-    this.noiseBurst(t + 0.055, 0.024, "bandpass", 3400, 2600, 3.8, 0.15);
+    this.noiseBurst(t, 0.09, "bandpass", 750, 1850, 1.4, 0.14);
+    this.noiseBurst(t + 0.06, 0.028, "bandpass", 3500, 2400, 3.8, 0.17);
   },
 
-  // ===== ICONIC WARZONE HITMARKER & HEADSHOT CRUNCH =====
   hitmarker(isHead = false, isKill = false) {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Signature crisp CoD hit tick
     this.noiseBurst(t, 0.024, "bandpass", 2600, 1800, 2.6, 0.24);
     this.tone(t, 0.035, "triangle", 1450, 720, 0.18);
-
     if (isHead) {
-      // Warzone Helmet Crunch + Metallic Dink!
       this.noiseBurst(t, 0.042, "highpass", 3200, 5600, 1.4, 0.28, false, true);
       this.tone(t + 0.006, 0.075, "sine", 2950, 2400, 0.22);
     }
     if (isKill) {
-      // Satisfying Kill Confirmation Thump
       this.tone(t + 0.015, 0.09, "sine", 210, 78, 0.28);
       this.tone(t + 0.02, 0.06, "triangle", 980, 1280, 0.14);
     }
@@ -306,6 +323,7 @@ let sensIdx = 1;
 const P = {
   pos: null,
   velY: 0,
+  wasInAir: false,
   yaw: 0,
   pitch: 0,
   eyeH: 1.66,
@@ -322,6 +340,9 @@ const P = {
   uavTimer: 0,
   // Weapons
   wIdx: 0,
+  pendingWIdx: 0,
+  switchState: "none", // "none" | "down" | "up"
+  switchTimer: 0,
   ammo: [30, 12],
   reserve: [150, 60],
   fireCd: 0,
@@ -332,21 +353,24 @@ const P = {
   adsBlend: 0,
   firing: false,
   semiLocked: false,
-  recoilZ: 0,
-  recoilRot: 0,
   boltKick: 0,
-  swayX: 0,
-  swayY: 0,
+  camShake: 0,
   muzzleTimer: 0,
-  // Locomotion
+  // Locomotion & PC Warzone Blends
   joyX: 0, joyY: 0,
   keys: {},
+  moveSpeedNorm: 0,
+  strafeSmooth: 0,
   sprinting: false,
   sprintBlend: 0,
   sliding: false,
+  slideBlend: 0,
   slideTimer: 0,
+  slideCd: 0,
   slideDir: null,
-  bobPhase: 0
+  bobPhase: 0,
+  stepSide: 1,
+  lastStepSin: 0
 };
 
 // ==================== TACTICAL GLOVED ARM & HAND BUILDER ====================
@@ -399,11 +423,12 @@ function buildTacticalArm(isLeft) {
     arm.add(watch, dial);
   }
 
-  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.056, 0.38, 10), matSleeve);
+  // Extended Forearm so it stays cleanly anchored off-screen during Tac-Sprint & Slide Tac-Stance
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.060, 0.54, 10), matSleeve);
   forearm.rotation.x = Math.PI / 2;
-  forearm.position.set(0, -0.008, 0.28);
-  const armorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.022, 0.24), matTrim);
-  armorPlate.position.set(-s * 0.012, 0.038, 0.25);
+  forearm.position.set(0, -0.010, 0.36);
+  const armorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.022, 0.28), matTrim);
+  armorPlate.position.set(-s * 0.012, 0.038, 0.27);
   const button = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10), matAccent);
   button.position.set(-s * 0.012, 0.050, 0.16);
   arm.add(forearm, armorPlate, button);
@@ -411,7 +436,7 @@ function buildTacticalArm(isLeft) {
   return arm;
 }
 
-// ==================== DETAILED FIRST-PERSON WEAPON MODELS (M4A1 & M1911) ====================
+// ==================== DETAILED FIRST-PERSON WEAPON MODELS ====================
 function buildM4A1() {
   const g = new THREE.Group();
   const darkMetal = new THREE.MeshPhongMaterial({ color: 0x1a1f28, specular: 0x64748b, shininess: 75 });
@@ -444,6 +469,13 @@ function buildM4A1() {
     vent.position.set(0, 0.018, -0.18 - i * 0.055);
     g.add(vent);
   }
+  // Tactical Side Laser Module (PEQ-15 box with subtle green indicator)
+  const peq = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, 0.078), tanGrip);
+  peq.position.set(0.042, 0.018, -0.32);
+  const peqLed = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
+  peqLed.position.set(0.042, 0.022, -0.28);
+  g.add(peq, peqLed);
+
   const rearAccent = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.008, 0.022), accentGold);
   rearAccent.position.set(0, 0.046, 0.13);
 
@@ -456,8 +488,8 @@ function buildM4A1() {
 
   const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.12, 0.052), tanGrip);
   pGrip.position.set(0, -0.095, 0.085); pGrip.rotation.x = 0.26;
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.092, 0.22), darkMetal);
-  stock.position.set(0, -0.008, 0.24);
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.092, 0.24), darkMetal);
+  stock.position.set(0, -0.008, 0.25);
 
   const m4Mag = new THREE.Group();
   m4Mag.position.set(0, -0.06, -0.062);
@@ -579,6 +611,20 @@ function setupViewmodel() {
   gunRoot.add(m4Model, pistolModel, muzzleFlashMesh, muzzleLight);
   camera.add(gunRoot);
   scene.add(camera);
+
+  // Warzone Procedural Spring Bank (gives weighty, silky PC FPS gun handling!)
+  VM.sp = {
+    swayX:   new Spring(165, 19),
+    swayY:   new Spring(165, 19),
+    recoilZ: new Spring(320, 26),
+    recoilX: new Spring(260, 22),
+    recoilZRoll: new Spring(220, 18),
+    jumpY:   new Spring(185, 17),
+    jumpRot: new Spring(175, 16),
+    camDip:  new Spring(140, 17),
+    camRoll: new Spring(115, 17),
+    drawY:   new Spring(210, 22)
+  };
 }
 
 // ==================== PHYSICAL SHELL CASING & DROPPED MAGAZINE VFX ====================
@@ -651,15 +697,10 @@ function applyWarzoneReloadPose(p) {
   const f = P.reloadFlags;
 
   if (P.wIdx === 0) {
-    // ===== M4A1 5-STAGE WARZONE TACTICAL RELOAD =====
     const lr = VM.m4LeftRest;
     const mr = VM.m4MagRest;
 
-    let cant = 0;
-    if (p < 0.14) cant = easeOut(p / 0.14);
-    else if (p < 0.85) cant = 1;
-    else cant = 1 - easeInOut((p - 0.85) / 0.15);
-
+    let cant = p < 0.14 ? easeOut(p / 0.14) : p < 0.85 ? 1 : 1 - easeInOut((p - 0.85) / 0.15);
     off.dx = -0.055 * cant;
     off.dy = 0.025 * cant;
     off.dz = 0.04 * cant;
@@ -672,7 +713,7 @@ function applyWarzoneReloadPose(p) {
       VM.m4LeftArm.position.set(lerp(lr.x, -0.04, k), lerp(lr.y, -0.15, k), lerp(lr.z, -0.06, k));
       VM.m4LeftArm.rotation.set(lerp(lr.rx, 0.42, k), lerp(lr.ry, -0.25, k), lerp(lr.rz, -0.1, k));
     } else if (p < 0.38) {
-      if (!f.out) { f.out = true; SFX.magOut(false); }
+      if (!f.out) { f.out = true; SFX.magOut(false); VM.sp.jumpY.impulse(-0.22); }
       const k = easeOut((p - 0.16) / 0.22);
       VM.m4Mag.position.set(mr.x, mr.y - k * 0.24, mr.z - k * 0.04);
       VM.m4Mag.rotation.x = k * 0.32;
@@ -695,7 +736,7 @@ function applyWarzoneReloadPose(p) {
       VM.m4LeftArm.rotation.set(0.65 - lift * 0.25, -0.25, -0.1);
 
       if (k > 0.54 && !f.slide) { f.slide = true; SFX.magInsert(false); }
-      if (k > 0.84 && !f.slap)  { f.slap = true; SFX.magSlap(false); }
+      if (k > 0.84 && !f.slap)  { f.slap = true; SFX.magSlap(false); VM.sp.jumpY.impulse(0.55); VM.sp.recoilX.impulse(0.9); }
       if (k > 0.82) {
         const jolt = Math.sin(((k - 0.82) / 0.18) * Math.PI);
         off.dy += jolt * 0.026;
@@ -719,7 +760,7 @@ function applyWarzoneReloadPose(p) {
         off.dz += pull * 0.028;
         off.rz += pull * 0.10;
       } else {
-        if (!f.release) { f.release = true; SFX.boltRelease(false); }
+        if (!f.release) { f.release = true; SFX.boltRelease(false); VM.sp.recoilZ.impulse(-0.55); }
         const snap = easeOut((k - 0.72) / 0.28);
         VM.m4Bolt.position.z = (1 - snap) * 0.078;
         VM.m4LeftArm.position.set(-0.08, 0.02, 0.052 - snap * 0.04);
@@ -732,7 +773,6 @@ function applyWarzoneReloadPose(p) {
       VM.m4LeftArm.rotation.set(lerp(0.15, lr.rx, k), lerp(-0.35, lr.ry, k), lerp(-0.15, lr.rz, k));
     }
   } else {
-    // ===== M1911 PISTOL TACTICAL RELOAD =====
     const lr = VM.pLeftRest;
     const mr = VM.pMagRest;
 
@@ -743,7 +783,7 @@ function applyWarzoneReloadPose(p) {
     off.rz = 0.52 * cant;
 
     if (p < 0.28) {
-      if (!f.out && p > 0.06) { f.out = true; SFX.magOut(true); }
+      if (!f.out && p > 0.06) { f.out = true; SFX.magOut(true); VM.sp.jumpY.impulse(-0.2); }
       const k = easeOut(p / 0.28);
       VM.pistolMag.position.set(mr.x, mr.y - k * 0.24, mr.z + k * 0.06);
       VM.pLeftArm.position.set(lerp(lr.x, -0.14, k), lerp(lr.y, -0.32, k), lerp(lr.z, 0.08, k));
@@ -759,7 +799,7 @@ function applyWarzoneReloadPose(p) {
       VM.pistolMag.position.set(mr.x, mr.y - (1 - lift) * 0.28, mr.z + (1 - lift) * 0.07);
       VM.pLeftArm.position.set(lerp(-0.14, -0.02, lift), lerp(-0.32, -0.14, lift), lerp(0.08, 0.06, lift));
       if (k > 0.50 && !f.slide) { f.slide = true; SFX.magInsert(true); }
-      if (k > 0.82 && !f.slap)  { f.slap = true; SFX.magSlap(true); }
+      if (k > 0.82 && !f.slap)  { f.slap = true; SFX.magSlap(true); VM.sp.jumpY.impulse(0.6); }
       if (k > 0.80) {
         const jolt = Math.sin(((k - 0.80) / 0.20) * Math.PI);
         off.dy += jolt * 0.03;
@@ -778,7 +818,7 @@ function applyWarzoneReloadPose(p) {
         VM.pLeftArm.position.set(-0.04, 0.03, -0.04 + pull * 0.065);
         off.dz += pull * 0.025;
       } else {
-        if (!f.release) { f.release = true; SFX.boltRelease(true); }
+        if (!f.release) { f.release = true; SFX.boltRelease(true); VM.sp.recoilZ.impulse(-0.5); }
         const snap = easeOut((k - 0.75) / 0.25);
         VM.pistolSlide.position.z = (1 - snap) * 0.065;
         off.dz -= Math.sin(snap * Math.PI) * 0.02;
@@ -793,7 +833,7 @@ function applyWarzoneReloadPose(p) {
   return off;
 }
 
-// ==================== TACTICAL ENEMY BOTS (AI + HEADSHOT HITBOXES) ====================
+// ==================== TACTICAL ENEMY BOTS ====================
 function createBot(index) {
   const g = new THREE.Group();
   const armorMat = new THREE.MeshLambertMaterial({ color: 0x232933 });
@@ -933,7 +973,7 @@ function showStreakBanner(text) {
 }
 
 function fireWeapon() {
-  if (!P.alive || P.matchOver || P.reloading || P.fireCd > 0 || !P.pos) return;
+  if (!P.alive || P.matchOver || P.reloading || P.switchState !== "none" || P.fireCd > 0 || !P.pos) return;
   const w = WEAPONS[P.wIdx];
   if (P.ammo[P.wIdx] <= 0) {
     SFX.empty();
@@ -947,11 +987,19 @@ function fireWeapon() {
   if (!w.auto) P.semiLocked = true;
 
   SFX.shot(w.id === "pistol", 1.0, false);
-  P.recoilZ = Math.min(0.11, P.recoilZ + w.recoilKick);
-  P.recoilRot = Math.min(0.22, P.recoilRot + 0.085);
+
+  // Spring-driven PC Warzone Visual Recoil Kick (snappy rearward punch + crisp muzzle flip + slight roll)
+  const adsMult = P.ads ? 0.62 : 1.0;
+  VM.sp.recoilZ.impulse((w.recoilKick * 28) * (P.ads ? 0.8 : 1.0));
+  VM.sp.recoilX.impulse((w.id === "pistol" ? 2.4 : 1.55) * adsMult);
+  VM.sp.recoilZRoll.impulse((Math.random() - 0.5) * 1.45 * adsMult);
+  P.camShake = Math.min(0.012, P.camShake + 0.0055 * adsMult);
   P.boltKick = 1.0;
-  P.pitch = Math.min(1.38, P.pitch + w.recoilPitch * (P.ads ? 0.65 : 1.0));
-  P.yaw += (Math.random() - 0.5) * 0.008;
+
+  // Actual aim pitch climb (controllable while spraying!)
+  P.pitch = Math.min(1.38, P.pitch + w.recoilPitch * adsMult);
+  P.yaw += (Math.random() - 0.5) * 0.0065 * adsMult;
+
   P.muzzleTimer = 0.045;
   muzzleFlashMesh.visible = true;
   muzzleFlashMesh.rotation.z = Math.random() * Math.PI;
@@ -961,10 +1009,11 @@ function fireWeapon() {
   spawnShellCasing();
 
   const ch = document.getElementById("crosshair");
-  ch.style.transform = "translate(-50%,-50%) scale(1.32)";
-  setTimeout(() => { ch.style.transform = "translate(-50%,-50%) scale(1)"; }, 75);
+  ch.style.transform = "translate(-50%,-50%) scale(1.28)";
+  setTimeout(() => { ch.style.transform = "translate(-50%,-50%) scale(1)"; }, 70);
 
-  const sp = P.ads ? w.adsSpread : w.hipSpread;
+  // Tight Tac-Stance spread when sliding!
+  const sp = P.ads ? w.adsSpread : P.sliding ? w.hipSpread * 0.55 : w.hipSpread;
   const sx = (Math.random() - 0.5) * sp * 2;
   const sy = (Math.random() - 0.5) * sp * 2;
   raycaster.setFromCamera(new THREE.Vector2(sx, sy), camera);
@@ -1033,7 +1082,7 @@ function handleBotKilled(bot, weaponName, isHead) {
 
 function startReload() {
   const w = WEAPONS[P.wIdx];
-  if (P.reloading || P.ammo[P.wIdx] >= w.magSize || P.reserve[P.wIdx] <= 0) return;
+  if (P.reloading || P.switchState !== "none" || P.ammo[P.wIdx] >= w.magSize || P.reserve[P.wIdx] <= 0) return;
   P.reloading = true;
   P.reloadTimer = w.reloadTime;
   P.reloadFlags = { out: false, dropped: false, slide: false, slap: false, pull: false, release: false };
@@ -1042,20 +1091,84 @@ function startReload() {
   document.getElementById("reload-bar-wrap").style.display = "block";
 }
 
+// Smooth Animated Weapon Swap (Lowers old weapon -> Whips new weapon up with spring settle!)
 function switchWeapon(idx) {
   if (idx === P.wIdx || !P.alive || !m4Model) return;
-  P.wIdx = idx;
+  if (P.switchState !== "none" && P.pendingWIdx === idx) return;
+
   P.reloading = false;
   P.ads = false;
   resetWeaponRig();
   document.getElementById("reload-bar-wrap").style.display = "none";
   document.getElementById("btn-ads").classList.remove("active");
-  m4Model.visible = (idx === 0);
-  pistolModel.visible = (idx === 1);
-  document.getElementById("wcard-0").classList.toggle("active", idx === 0);
-  document.getElementById("wcard-1").classList.toggle("active", idx === 1);
-  P.recoilZ = 0.14;
+
+  P.pendingWIdx = idx;
+  P.switchState = "down";
+  P.switchTimer = 0.14;
+  VM.sp.drawY.target = -0.34;
   SFX.weaponSwitch();
+}
+
+function cancelSlide(withPop = true) {
+  if (!P.sliding) return;
+  P.sliding = false;
+  P.slideTimer = 0;
+  P.slideCd = 0.22;
+  if (withPop) {
+    // Crisp Warzone Slide-Cancel pop-up!
+    VM.sp.jumpY.impulse(0.42);
+    VM.sp.jumpRot.impulse(0.95);
+    VM.sp.camDip.impulse(0.45);
+    SFX.step(true);
+  }
+}
+
+function triggerSlide() {
+  if (!P.alive || !P.pos || P.pos.y > 0.06) return;
+  // Tapping slide again mid-slide performs a quick Slide Cancel!
+  if (P.sliding) {
+    if (P.slideTimer < 0.44) cancelSlide(true);
+    return;
+  }
+  if (P.slideCd > 0) return;
+
+  P.sliding = true;
+  P.slideTimer = 0.58;
+  // Slide in current movement direction (or forward if standing)
+  const fwdX = -Math.sin(P.yaw), fwdZ = -Math.cos(P.yaw);
+  const rgtX = Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
+  let ix = P.joyX, iy = P.joyY;
+  if (P.keys.KeyW || P.keys.ArrowUp) iy -= 1;
+  if (P.keys.KeyS || P.keys.ArrowDown) iy += 1;
+  if (P.keys.KeyA || P.keys.ArrowLeft) ix -= 1;
+  if (P.keys.KeyD || P.keys.ArrowRight) ix += 1;
+  const mag = Math.hypot(ix, iy);
+  if (mag > 0.2) {
+    P.slideDir.set(fwdX * (-iy / mag) + rgtX * (ix / mag), 0, fwdZ * (-iy / mag) + rgtZ * (ix / mag)).normalize();
+  } else {
+    P.slideDir.set(fwdX, 0, fwdZ).normalize();
+  }
+
+  // Spring dip + camera roll + asphalt slide audio
+  VM.sp.jumpY.impulse(-0.55);
+  VM.sp.jumpRot.impulse(-1.35);
+  VM.sp.camDip.impulse(-0.85);
+  SFX.slide();
+}
+
+function triggerJump() {
+  if (!P.alive || !P.pos) return;
+  // Warzone Slide-Cancel: pressing Jump while sliding cancels slide cleanly & snaps upright!
+  if (P.sliding) {
+    cancelSlide(true);
+    return;
+  }
+  if (P.pos.y <= 0.03) {
+    P.velY = 7.7;
+    VM.sp.jumpY.impulse(-0.62);
+    VM.sp.jumpRot.impulse(1.65);
+    SFX.step(true);
+  }
 }
 
 function activateUAV() {
@@ -1072,7 +1185,8 @@ function hurtPlayer(dmg, attackerName) {
   if (!P.alive || P.matchOver) return;
   P.hp = Math.max(0, P.hp - dmg);
   P.lastHurt = performance.now() * 0.001;
-  P.recoilRot += 0.03;
+  VM.sp.recoilX.impulse(0.6);
+  VM.sp.camRoll.impulse((Math.random() - 0.5) * 0.65);
 
   const vig = document.getElementById("dmg-vignette");
   vig.style.opacity = Math.min(0.95, 0.35 + (1 - P.hp / 100) * 0.65);
@@ -1085,6 +1199,9 @@ function hurtPlayer(dmg, attackerName) {
     P.firing = false;
     P.ads = false;
     P.reloading = false;
+    P.sliding = false;
+    P.switchState = "none";
+    VM.sp.drawY.reset(0);
     resetWeaponRig();
     document.getElementById("reload-bar-wrap").style.display = "none";
     document.getElementById("ui-deaths").textContent = P.deaths;
@@ -1104,11 +1221,16 @@ function respawnPlayer() {
   const sp = BOT_SPAWNS[Math.floor(Math.random() * BOT_SPAWNS.length)];
   P.pos.set(sp.x * 0.85, 0, sp.z * 0.85);
   P.velY = 0;
+  P.wasInAir = false;
   P.hp = 100;
   P.alive = true;
+  P.sliding = false;
+  P.slideBlend = 0;
+  P.switchState = "none";
   P.ammo = [WEAPONS[0].magSize, WEAPONS[1].magSize];
   P.reserve = [WEAPONS[0].maxReserve, WEAPONS[1].maxReserve];
   P.reloading = false;
+  if (VM.sp) VM.sp.drawY.reset(0);
   resetWeaponRig();
   document.getElementById("reload-bar-wrap").style.display = "none";
   document.getElementById("dmg-vignette").style.opacity = 0;
@@ -1177,7 +1299,7 @@ function setupInputs() {
     knob.style.transform = `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist}px))`;
     P.joyX = (Math.cos(ang) * dist) / maxR;
     P.joyY = (Math.sin(ang) * dist) / maxR;
-    P.sprinting = (P.joyY < -0.78 && !P.ads && !P.firing && !P.reloading);
+    P.sprinting = (P.joyY < -0.74 && !P.ads && !P.firing && !P.reloading);
     sprintInd.style.opacity = P.sprinting ? "1" : "0";
   }
 
@@ -1197,11 +1319,15 @@ function setupInputs() {
   let lookId = null, lookX = 0, lookY = 0;
 
   function applyLookDelta(dx, dy) {
-    const s = sensLevels[sensIdx].val * (P.ads ? 0.58 : 1.0);
+    const s = sensLevels[sensIdx].val * (P.ads ? 0.56 : 1.0);
     P.yaw -= dx * s;
     P.pitch = Math.max(-1.32, Math.min(1.32, P.pitch - dy * s));
-    P.swayX = Math.max(-0.035, Math.min(0.035, P.swayX - dx * 0.00055));
-    P.swayY = Math.max(-0.025, Math.min(0.025, P.swayY + dy * 0.00045));
+    // Feed crisp look inertia into weapon sway springs (feels heavy & ultra-smooth like PC Warzone)
+    if (VM.sp) {
+      const swayGain = P.ads ? 0.0022 : 0.0082;
+      VM.sp.swayX.impulse(Math.max(-0.55, Math.min(0.55, -dx * swayGain)));
+      VM.sp.swayY.impulse(Math.max(-0.40, Math.min(0.40, dy * swayGain * 0.8)));
+    }
   }
 
   cv.addEventListener("pointerdown", e => {
@@ -1257,22 +1383,14 @@ function setupInputs() {
   }
 
   bindTap("btn-ads", () => {
-    if (P.reloading) return;
+    if (P.reloading || P.switchState !== "none") return;
     P.ads = !P.ads;
     document.getElementById("btn-ads").classList.toggle("active", P.ads);
+    if (VM.sp) VM.sp.jumpRot.impulse(P.ads ? -0.35 : 0.35);
   });
   bindTap("btn-reload", () => startReload());
-  bindTap("btn-jump", () => {
-    if (P.pos && P.pos.y <= 0.02 && P.alive) { P.velY = 7.6; P.sliding = false; }
-  });
-  bindTap("btn-slide", () => {
-    if (!P.alive || !P.pos || P.pos.y > 0.05 || P.sliding) return;
-    P.sliding = true;
-    P.slideTimer = 0.52;
-    P.ads = false;
-    document.getElementById("btn-ads").classList.remove("active");
-    P.slideDir.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
-  });
+  bindTap("btn-jump", () => triggerJump());
+  bindTap("btn-slide", () => triggerSlide());
 
   document.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
   document.addEventListener("gesturechange", e => e.preventDefault(), { passive: false });
@@ -1283,9 +1401,14 @@ function setupInputs() {
     if (e.code === "KeyR") startReload();
     if (e.code === "Digit1") switchWeapon(0);
     if (e.code === "Digit2") switchWeapon(1);
-    if (e.code === "Space" && P.pos && P.pos.y <= 0.02) P.velY = 7.6;
+    if (e.code === "KeyC" || e.code === "ControlLeft") triggerSlide();
+    if (e.code === "Space") triggerJump();
+    if (e.code === "ShiftLeft") P.sprinting = true;
   });
-  window.addEventListener("keyup", e => { P.keys[e.code] = false; });
+  window.addEventListener("keyup", e => {
+    P.keys[e.code] = false;
+    if (e.code === "ShiftLeft") P.sprinting = false;
+  });
 }
 
 // ==================== UPDATE BOTS, RADAR & MAIN LOOP ====================
@@ -1339,7 +1462,7 @@ function updateBots(dt, nowSec) {
         ));
         spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.25, 0)), aimEnd, 0xfb923c);
 
-        const hitChance = Math.max(0.12, 0.36 - dist * 0.008) * (P.sliding ? 0.5 : 1.0);
+        const hitChance = Math.max(0.12, 0.36 - dist * 0.008) * (P.sliding ? 0.45 : 1.0);
         if (Math.random() < hitChance) {
           hurtPlayer(9 + Math.floor(Math.random() * 6), bot.name);
         }
@@ -1418,7 +1541,7 @@ function startFPSGame() {
   P.slideDir = new THREE.Vector3();
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 140);
+  camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.04, 140);
   camera.rotation.order = "YXZ";
   raycaster = new THREE.Raycaster();
 
@@ -1450,7 +1573,7 @@ function startFPSGame() {
 
   function loop(now) {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - lastT) / 1000);
+    const dt = Math.min(0.04, (now - lastT) / 1000);
     lastT = now;
     const nowSec = now * 0.001;
 
@@ -1461,7 +1584,9 @@ function startFPSGame() {
     }
 
     if (P.fireCd > 0) P.fireCd -= dt;
+    if (P.slideCd > 0) P.slideCd -= dt;
     if (P.multiTimer > 0) P.multiTimer -= dt;
+    if (P.camShake > 0) P.camShake = Math.max(0, P.camShake - dt * 0.065);
     if (P.uavTimer > 0) {
       P.uavTimer -= dt;
       if (P.uavTimer <= 0) document.getElementById("uav-tag").style.display = "none";
@@ -1469,6 +1594,25 @@ function startFPSGame() {
     if (P.muzzleTimer > 0) {
       P.muzzleTimer -= dt;
       if (P.muzzleTimer <= 0) { muzzleFlashMesh.visible = false; muzzleLight.intensity = 0; }
+    }
+
+    // Smooth Weapon Switch State Machine
+    if (P.switchState === "down") {
+      P.switchTimer -= dt;
+      if (P.switchTimer <= 0) {
+        P.wIdx = P.pendingWIdx;
+        m4Model.visible = (P.wIdx === 0);
+        pistolModel.visible = (P.wIdx === 1);
+        document.getElementById("wcard-0").classList.toggle("active", P.wIdx === 0);
+        document.getElementById("wcard-1").classList.toggle("active", P.wIdx === 1);
+        P.switchState = "up";
+        P.switchTimer = 0.16;
+        VM.sp.drawY.target = 0;
+        VM.sp.jumpRot.impulse(1.1);
+      }
+    } else if (P.switchState === "up") {
+      P.switchTimer -= dt;
+      if (P.switchTimer <= 0) P.switchState = "none";
     }
 
     // Warzone Multi-Stage Reload Progress
@@ -1491,7 +1635,7 @@ function startFPSGame() {
         updateAmmoUI();
       }
     } else {
-      P.boltKick = Math.max(0, P.boltKick - dt * 16);
+      P.boltKick = Math.max(0, P.boltKick - dt * 18);
       if (VM.m4Bolt) VM.m4Bolt.position.z = P.boltKick * 0.055;
       if (VM.pistolSlide) VM.pistolSlide.position.z = P.boltKick * 0.052;
     }
@@ -1505,8 +1649,10 @@ function startFPSGame() {
       document.getElementById("dmg-vignette").style.opacity = Math.max(0, (1 - P.hp / 100) * 0.5);
     }
 
-    // Movement, Jump & Slide
+    // ==================== WARZONE LOCOMOTION, SLIDE & LANDING PHYSICS ====================
     let isMoving = false;
+    let rawStrafe = 0;
+
     if (P.alive && !P.matchOver) {
       let ix = P.joyX, iy = P.joyY;
       if (P.keys.KeyW || P.keys.ArrowUp) iy -= 1;
@@ -1514,81 +1660,168 @@ function startFPSGame() {
       if (P.keys.KeyA || P.keys.ArrowLeft) ix -= 1;
       if (P.keys.KeyD || P.keys.ArrowRight) ix += 1;
       const mag = Math.hypot(ix, iy);
+      rawStrafe = mag > 0.08 ? (ix / Math.max(1, mag)) : 0;
 
       if (P.sliding) {
         P.slideTimer -= dt;
-        const slideSpd = 12.8 * (0.45 + 0.55 * (P.slideTimer / 0.52));
+        const tSlide = clamp01(P.slideTimer / 0.58);
+        // Smooth Warzone speed curve (fast explosive entry -> smooth deceleration)
+        const slideSpd = 13.6 * (0.35 + 0.65 * Math.pow(tSlide, 0.72));
         P.pos.x += P.slideDir.x * slideSpd * dt;
         P.pos.z += P.slideDir.z * slideSpd * dt;
-        if (P.slideTimer <= 0) P.sliding = false;
+        if (P.slideTimer <= 0) {
+          P.sliding = false;
+          P.slideCd = 0.28;
+        }
       } else if (mag > 0.08) {
         isMoving = true;
         const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
         const fwdX = -Math.sin(P.yaw), fwdZ = -Math.cos(P.yaw);
         const rgtX = Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
-        const spd = P.ads ? 4.2 : P.sprinting ? 9.4 : 6.8;
+        const canTacSprint = (P.sprinting || P.keys.ShiftLeft) && ny < -0.5 && !P.ads && !P.firing && !P.reloading;
+        const spd = P.ads ? 4.3 : canTacSprint ? 9.6 : 6.9;
+
         P.pos.x += (fwdX * (-ny) + rgtX * nx) * spd * dt;
         P.pos.z += (fwdZ * (-ny) + rgtZ * nx) * spd * dt;
-        P.bobPhase += dt * (P.sprinting ? 13.5 : 9.5);
+
+        // Rhythmic Footstep Cadence synced with Weapon Figure-8 Bob
+        if (P.pos.y <= 0.04) {
+          const prevSin = Math.sin(P.bobPhase);
+          P.bobPhase += dt * (canTacSprint ? 13.2 : P.ads ? 7.2 : 9.8);
+          const curSin = Math.sin(P.bobPhase);
+          // Trigger footstep click at bottom of each stride
+          if ((prevSin > 0 && curSin <= 0) || (prevSin < 0 && curSin >= 0)) {
+            SFX.step(canTacSprint);
+          }
+        }
       }
 
-      P.velY -= 22 * dt;
+      // Gravity, Jump & Weighty Landing Detection
+      const prevVelY = P.velY;
+      P.velY -= 22.5 * dt;
       P.pos.y += P.velY * dt;
-      if (P.pos.y < 0) { P.pos.y = 0; P.velY = 0; }
+      if (P.pos.y <= 0) {
+        if (P.wasInAir && prevVelY < -3.0) {
+          const impact = Math.min(1.4, Math.abs(prevVelY) / 7.5);
+          VM.sp.jumpY.impulse(-1.15 * impact);
+          VM.sp.jumpRot.impulse(-1.85 * impact);
+          VM.sp.camDip.impulse(-0.95 * impact);
+          SFX.land();
+        }
+        P.pos.y = 0;
+        P.velY = 0;
+        P.wasInAir = false;
+      } else if (P.pos.y > 0.08) {
+        P.wasInAir = true;
+      }
+
       resolveMapCollision(P.pos, 0.55);
 
-      const targetEye = P.sliding ? 0.92 : 1.66;
-      P.eyeH += (targetEye - P.eyeH) * Math.min(1, dt * 14);
+      const targetEye = P.sliding ? 0.88 : 1.66;
+      P.eyeH += (targetEye - P.eyeH) * (1 - Math.exp(-15 * dt));
     }
 
-    camera.position.set(P.pos.x, P.pos.y + P.eyeH, P.pos.z);
-    camera.rotation.y = P.yaw;
-    camera.rotation.x = P.pitch;
-    camera.rotation.z += ((P.sliding ? -0.09 : 0) - camera.rotation.z) * Math.min(1, dt * 10);
+    // ==================== UPDATE PROCEDURAL SPRING PHYSICS ====================
+    const sp = VM.sp;
+    const grounded = P.pos.y <= 0.04;
+    const wantSprint = (P.sprinting && isMoving && grounded && !P.ads && !P.reloading && !P.sliding && P.switchState === "none") ? 1 : 0;
 
-    // Smooth ADS, Tactical Sprint, Sway & Reload Viewmodel Pose
+    P.adsBlend += ((P.ads ? 1 : 0) - P.adsBlend) * (1 - Math.exp(-16 * dt));
+    P.sprintBlend += (wantSprint - P.sprintBlend) * (1 - Math.exp(-11 * dt));
+    P.slideBlend += ((P.sliding ? 1 : 0) - P.slideBlend) * (1 - Math.exp(-13 * dt));
+    P.moveSpeedNorm += ((isMoving && grounded && !P.sliding ? 1 : 0) - P.moveSpeedNorm) * (1 - Math.exp(-10 * dt));
+    P.strafeSmooth += (rawStrafe - P.strafeSmooth) * (1 - Math.exp(-10 * dt));
+
+    // Smooth Camera Roll (slight strafe lean + Warzone Slide banking tilt!)
+    sp.camRoll.target = (-P.strafeSmooth * 0.018 * (1 - P.adsBlend * 0.8)) + (-0.115 * P.slideBlend);
+
+    const swayX = sp.swayX.update(dt);
+    const swayY = sp.swayY.update(dt);
+    const recZ  = sp.recoilZ.update(dt);
+    const recX  = sp.recoilX.update(dt);
+    const recRoll = sp.recoilZRoll.update(dt);
+    const jumpY = sp.jumpY.update(dt);
+    const jumpRot = sp.jumpRot.update(dt);
+    const camDip = sp.camDip.update(dt);
+    const camRoll = sp.camRoll.update(dt);
+    const drawY = sp.drawY.update(dt);
+
+    // Apply Camera Position, Rotation & Micro-Shake
+    const shakeX = P.camShake > 0 ? (Math.random() - 0.5) * P.camShake : 0;
+    const shakeY = P.camShake > 0 ? (Math.random() - 0.5) * P.camShake : 0;
+    camera.position.set(P.pos.x, P.pos.y + P.eyeH + camDip * 0.12, P.pos.z);
+    camera.rotation.y = P.yaw + shakeX;
+    camera.rotation.x = P.pitch + shakeY + camDip * 0.04;
+    camera.rotation.z = camRoll + Math.cos(P.bobPhase) * 0.009 * P.sprintBlend;
+
+    // Silky Dynamic FOV (74 Base -> 48 ADS -> 81 Tac-Sprint -> 84 Slide Speed Rush)
     const w = WEAPONS[P.wIdx];
-    P.adsBlend += ((P.ads ? 1 : 0) - P.adsBlend) * Math.min(1, dt * 14);
-    const wantSprint = (P.sprinting && isMoving && !P.ads && !P.reloading && !P.sliding) ? 1 : 0;
-    P.sprintBlend += (wantSprint - P.sprintBlend) * Math.min(1, dt * 10);
-
-    const targetFov = 72 + (w.adsFov - 72) * P.adsBlend + P.sprintBlend * 5.5;
-    if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
+    const baseFov = 74;
+    const targetFov = lerp(baseFov, w.adsFov, P.adsBlend)
+      + P.sprintBlend * 6.5
+      + P.slideBlend * (P.ads ? 3.0 : 9.5);
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-11 * dt));
       camera.updateProjectionMatrix();
     }
-    document.getElementById("crosshair").style.opacity = P.adsBlend > 0.6 ? "0" : "1";
+    document.getElementById("crosshair").style.opacity = P.adsBlend > 0.62 ? "0" : "1";
 
-    P.recoilZ += (0 - P.recoilZ) * Math.min(1, dt * 16);
-    P.recoilRot += (0 - P.recoilRot) * Math.min(1, dt * 14);
-    P.swayX += (0 - P.swayX) * Math.min(1, dt * 9);
-    P.swayY += (0 - P.swayY) * Math.min(1, dt * 9);
+    // ==================== WARZONE PROCEDURAL VIEWMODEL COMPOSITOR ====================
+    const adsDamp = 1 - P.adsBlend * 0.86;
+    const idleBreathY = Math.sin(nowSec * 2.1) * 0.0022 * adsDamp;
+    const idleBreathX = Math.cos(nowSec * 1.05) * 0.0012 * adsDamp;
 
-    const idleBreath = Math.sin(nowSec * 2.2) * 0.0025 * (1 - P.adsBlend * 0.7);
-    const bobScale = (P.ads ? 0.14 : 1.0) * (P.sliding ? 0.15 : 1.0) * (isMoving ? 1 : 0);
-    const bx = Math.cos(P.bobPhase) * 0.011 * bobScale;
-    const by = Math.abs(Math.sin(P.bobPhase)) * 0.013 * bobScale;
-    const swayMult = 1 - P.adsBlend * 0.75;
+    // Authentic Figure-8 Walk & Energetic Tactical Sprint Pumping Bob
+    const walkAmt = P.moveSpeedNorm * (1 - P.sprintBlend) * adsDamp;
+    const sprintAmt = P.sprintBlend;
+    const bobX = (Math.cos(P.bobPhase) * 0.011 * walkAmt) + (Math.cos(P.bobPhase) * 0.022 * sprintAmt);
+    const bobY = (Math.abs(Math.sin(P.bobPhase)) * 0.013 * walkAmt) + (Math.sin(P.bobPhase * 2) * 0.016 * sprintAmt);
+    const bobRoll = (Math.cos(P.bobPhase) * 0.024 * walkAmt) + (Math.cos(P.bobPhase) * 0.065 * sprintAmt);
 
-    const spX = -0.05 * P.sprintBlend;
-    const spY = 0.03 * P.sprintBlend;
-    const spRotX = 0.34 * P.sprintBlend;
-    const spRotY = 0.56 * P.sprintBlend;
-    const spRotZ = 0.32 * P.sprintBlend;
-    const hipYaw = 0.055 * (1 - P.adsBlend);
+    // Airborne float offset
+    const airFloatY = P.wasInAir ? clamp01(-P.velY * 0.05) * 0.018 - clamp01(P.velY * 0.05) * 0.018 : 0;
 
-    const gx = lerp(w.hipPos[0], w.adsPos[0], P.adsBlend) + bx + P.swayX * swayMult + spX + rlOff.dx;
-    const gy = lerp(w.hipPos[1], w.adsPos[1], P.adsBlend) - by + idleBreath + P.swayY * swayMult + spY + rlOff.dy;
-    const gz = lerp(w.hipPos[2], w.adsPos[2], P.adsBlend) + P.recoilZ + rlOff.dz;
+    // 1. Warzone Tactical Sprint Pose (rifle raised diagonally across chest)
+    const spX = -0.055 * sprintAmt;
+    const spY =  0.032 * sprintAmt;
+    const spZ =  0.020 * sprintAmt;
+    const spRX = 0.40 * sprintAmt;
+    const spRY = 0.62 * sprintAmt;
+    const spRZ = 0.30 * sprintAmt;
+
+    // 2. Warzone Slide "Tac-Stance" Pose (canted 35° inward — shoot cleanly while sliding!)
+    const slScale = P.slideBlend * (1 - P.adsBlend * 0.55);
+    const slX = -0.068 * slScale;
+    const slY =  0.024 * slScale;
+    const slZ =  0.025 * slScale;
+    const slRX = 0.04 * slScale;
+    const slRY = 0.09 * slScale;
+    const slRZ = 0.56 * slScale;
+
+    // 3. Strafe Shift & Natural Roll (subtle weight shift when sidestepping A/D)
+    const stX = -P.strafeSmooth * 0.014 * adsDamp;
+    const stRZ = -P.strafeSmooth * 0.055 * adsDamp;
+
+    // 4. Sleek Hipfire Angle + Weapon Draw Dip
+    const hipYaw = 0.052 * (1 - P.adsBlend);
+    const drawRotX = drawY * 1.45;
+
+    const gx = lerp(w.hipPos[0], w.adsPos[0], P.adsBlend)
+      + bobX + idleBreathX + stX + swayX * 0.045 * adsDamp + spX + slX + rlOff.dx;
+    const gy = lerp(w.hipPos[1], w.adsPos[1], P.adsBlend)
+      - bobY + idleBreathY + jumpY * 0.042 + airFloatY + swayY * 0.036 * adsDamp + spY + slY + drawY + rlOff.dy;
+    const gz = lerp(w.hipPos[2], w.adsPos[2], P.adsBlend)
+      + recZ * 0.058 + spZ + slZ + rlOff.dz;
+
     gunRoot.position.set(gx, gy, gz);
 
     gunRoot.rotation.set(
-      P.recoilRot + spRotX + rlOff.rx + P.swayY * 1.4 * swayMult,
-      hipYaw + spRotY + rlOff.ry + P.swayX * 1.8 * swayMult,
-      spRotZ + rlOff.rz - P.swayX * 1.2 * swayMult
+      recX * 0.14 + jumpRot * 0.055 + swayY * 0.095 * adsDamp + spRX + slRX + drawRotX + rlOff.rx,
+      hipYaw + swayX * 0.14 * adsDamp + spRY + slRY + rlOff.ry,
+      bobRoll + stRZ + recRoll * 0.12 - swayX * 0.12 * adsDamp + spRZ + slRZ + rlOff.rz
     );
 
-    // Update Bots & Physics FX (with real-time bounce audio for shells & dropped mags!)
+    // Update Bots & Physics FX
     updateBots(dt, nowSec);
     for (let i = fxList.length - 1; i >= 0; i--) {
       const f = fxList[i];
