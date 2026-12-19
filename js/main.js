@@ -1,7 +1,7 @@
 // ==================== HUD, VECTOR ICONS, MODALS, MINIMAP & MAIN LOOP ====================
 let lastFrameTime = 0, fpsCount = 0, fpsTimer = 0, miniTimer = 0, toastTimer = null;
 
-// Clean White Vector SVG Icons (Genshin-inspired silhouette style)
+// Clean White Vector SVG Icons
 const ICONS = {
   sound: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`,
   mute:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>`,
@@ -74,7 +74,7 @@ function updateHUD() {
   document.getElementById("ui-gold").textContent = state.gold.toLocaleString();
   document.getElementById("ui-exp-fill").style.width = Math.min(100, (state.exp / getExpNeed()) * 100) + "%";
   document.getElementById("ui-zone").textContent = state.island === 1
-    ? (G.player && G.player.position.x > 18 ? "ป่าฝึกหัด" : "หมู่บ้านปลอดภัย")
+    ? (G.player && G.player.position.x > 22 ? "ทุ่งป่าฝึกหัด" : "หมู่บ้านสายลม")
     : "ซากวิหารต้องสาป";
 
   document.getElementById("ui-hp-txt").textContent = `${Math.ceil(state.hp)} / ${maxHp}`;
@@ -223,7 +223,7 @@ function openModal(type) {
             </div>
           </div>
           <div>
-            <div class="opt-group-title">คุณภาพกราฟิก</div>
+            <div class="opt-group-title">คุณภาพกราฟิก (แสงเงา + ความหนาแน่นหญ้า)</div>
             <div class="opt-pills">
               ${qualOpts.map(q => q.soon
                 ? `<button class="opt-pill soon" onclick="showToast('กราฟิกระดับสูงสุด: เร็วๆ นี้ ยังไม่เปิดให้ใช้งาน')">${q.lbl}</button>`
@@ -247,7 +247,7 @@ window.addStat = (k, n) => {
 };
 window.equipItem = (id) => {
   const it = ITEMS[id]; state.equip[it.slot] = id;
-  refreshPlayerAppearance(); saveGame(); updateHUD(); openModal("inv");
+  refreshPlayerAppearance(); enablePlayerShadows(); saveGame(); updateHUD(); openModal("inv");
 };
 window.acceptQuest = (id) => {
   state.quest = { id, prog: 0 };
@@ -257,7 +257,7 @@ window.buyItem = (id) => {
   const it = ITEMS[id];
   if (state.gold < it.price || state.owned.includes(id)) return;
   state.gold -= it.price; state.owned.push(id); state.equip[it.slot] = id;
-  SFX.play("loot"); refreshPlayerAppearance(); saveGame(); updateHUD(); openModal("shop");
+  SFX.play("loot"); refreshPlayerAppearance(); enablePlayerShadows(); saveGame(); updateHUD(); openModal("shop");
 };
 window.upgradeWeapon = () => {
   const w = ITEMS[state.equip.weapon];
@@ -265,7 +265,7 @@ window.upgradeWeapon = () => {
   const cost = 150 + upg * 120;
   if (upg >= 10 || state.gold < cost) return;
   state.gold -= cost; state.upgrades[w.id] = upg + 1;
-  SFX.play("levelup"); refreshPlayerAppearance(); saveGame(); updateHUD(); openModal("smith");
+  SFX.play("levelup"); refreshPlayerAppearance(); enablePlayerShadows(); saveGame(); updateHUD(); openModal("smith");
   showToast(`ตีบวกสำเร็จ! ${w.name} +${upg + 1}`);
 };
 window.rollGacha = () => {
@@ -275,7 +275,7 @@ window.rollGacha = () => {
   let pick = "wind";
   if (r < 5) pick = "dark"; else if (r < 20) pick = "lightning"; else if (r < 50) pick = "fire";
   state.element = pick; state.slot = "elem";
-  SFX.play("loot"); refreshPlayerAppearance(); saveGame(); updateHUD(); closeModal();
+  SFX.play("loot"); refreshPlayerAppearance(); enablePlayerShadows(); saveGame(); updateHUD(); closeModal();
   showToast(`สุ่มได้ ${ELEMENTS[pick].name}!`);
 };
 window.setFPS = (f) => { state.settings.fpsCap = f; saveGame(); openModal("settings"); };
@@ -286,18 +286,40 @@ window.doInteract = () => {
   if (G.activeInteract.type === "portal") {
     SFX.play("skill");
     buildIsland(G.activeInteract.destIsland);
-    showToast(G.activeInteract.destIsland === 2 ? "เข้าสู่ซากวิหารต้องสาป!" : "กลับสู่หมู่บ้านปลอดภัย");
+    showToast(G.activeInteract.destIsland === 2 ? "เข้าสู่ซากวิหารต้องสาป!" : "กลับสู่หมู่บ้านสายลม");
   } else {
     openModal(G.activeInteract.id);
   }
 };
 
+function enablePlayerShadows() {
+  if (!G.player) return;
+  G.player.traverse(ch => {
+    if (ch.isMesh && !ch.userData.isBlobShadow && !ch.material.transparent) {
+      ch.castShadow = true;
+    }
+  });
+}
+
 function applyGraphics() {
   if (!G.renderer) return;
-  const q = state.settings.quality;
-  const dprMap = { smooth: 0.75, med: 1.0, high: 1.35, vhigh: Math.min(window.devicePixelRatio || 1, 2) };
+  const q = state.settings.quality || "high";
+  const dprMap = { smooth: 0.78, med: 1.0, high: 1.3, vhigh: Math.min(window.devicePixelRatio || 1, 1.85) };
   G.renderer.setPixelRatio(dprMap[q] || 1.2);
   G.renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+  // Toggle Real Soft Shadows cleanly by graphics tier
+  const wantShadows = (q !== "smooth");
+  if (G.renderer.shadowMap.enabled !== wantShadows) {
+    G.renderer.shadowMap.enabled = wantShadows;
+    if (G.scene) {
+      G.scene.traverse(o => { if (o.material && !o.material.isShaderMaterial) o.material.needsUpdate = true; });
+    }
+  }
+  if (G.sunLight) {
+    G.sunLight.castShadow = wantShadows;
+  }
+  if (typeof applyWorldGraphics === "function") applyWorldGraphics();
 }
 
 function drawMinimap() {
@@ -306,7 +328,6 @@ function drawMinimap() {
   ctx.clearRect(0, 0, 76, 76);
   const scale = 0.85, cx = 38, cy = 38;
 
-  // Subtle Square Grid
   ctx.strokeStyle = "rgba(255,255,255,0.08)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -314,19 +335,16 @@ function drawMinimap() {
   ctx.moveTo(0, cy); ctx.lineTo(76, cy);
   ctx.stroke();
 
-  // NPCs (Gold)
   ctx.fillStyle = "#fde047";
   G.npcs.forEach(n => {
     const dx = (n.x - G.player.position.x) * scale, dz = (n.z - G.player.position.z) * scale;
     if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 2.5, cy + dz - 2.5, 5, 5);
   });
-  // Portals (Violet)
   ctx.fillStyle = "#c084fc";
   G.portals.forEach(p => {
     const dx = (p.x - G.player.position.x) * scale, dz = (p.z - G.player.position.z) * scale;
     if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 3, cy + dz - 3, 6, 6);
   });
-  // Enemies (Red / Boss Orange)
   G.enemies.forEach(e => {
     if (!e.alive || e.type === "dummy") return;
     const dx = (e.mesh.position.x - G.player.position.x) * scale, dz = (e.mesh.position.z - G.player.position.z) * scale;
@@ -336,7 +354,6 @@ function drawMinimap() {
       ctx.fillRect(cx + dx - s / 2, cy + dz - s / 2, s, s);
     }
   });
-  // Player Center Arrow
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-G.player.rotation.y + Math.PI);
@@ -370,20 +387,18 @@ function updateLabels() {
 function startGame() {
   loadSave();
   const verEl = document.querySelector(".ver-tag");
-  if (verEl) verEl.textContent = "v0.5.5";
+  if (verEl) verEl.textContent = "v0.5.6";
 
   G.scene = new THREE.Scene();
-  G.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 160);
+  G.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 220);
   G.renderer = new THREE.WebGLRenderer({
     canvas: document.getElementById("game-canvas"),
     antialias: true, powerPreference: "high-performance"
   });
-  applyGraphics();
-
-  G.scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-  const dir = new THREE.DirectionalLight(0xfffbeb, 0.85);
-  dir.position.set(25, 45, 20);
-  G.scene.add(dir);
+  G.renderer.shadowMap.enabled = (state.settings.quality !== "smooth");
+  G.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  G.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  G.renderer.toneMappingExposure = 1.08;
 
   G.targetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1.25, 24),
@@ -394,7 +409,9 @@ function startGame() {
   G.scene.add(G.targetRing);
 
   buildPlayer();
+  enablePlayerShadows();
   buildIsland(state.island || 1);
+  applyGraphics();
   setupInputs();
 
   window.addEventListener("resize", () => {
@@ -419,6 +436,7 @@ function startGame() {
 
     updatePlayer(dt);
     updateCombatAndAI(dt);
+    if (typeof updateWorld === "function") updateWorld(dt);
 
     miniTimer += dt;
     if (miniTimer >= 0.08) { miniTimer = 0; drawMinimap(); updateHUD(); }
