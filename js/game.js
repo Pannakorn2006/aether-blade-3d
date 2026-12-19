@@ -1,6 +1,6 @@
-// ==================== STRIKE OPS 3D - FPS ENGINE v0.4 (WARZONE 3-PLATE ARMOR + BREAK + DIRECTIONAL DAMAGE) ====================
+// ==================== STRIKE OPS 3D - FPS ENGINE v0.4.1 (FIXED PLATE RIG + AMMO LOOT + WARZONE HUD) ====================
 const GOAL_KILLS = 30;
-const MAX_ARMOR = 150;   // 3 Plates x 50
+const MAX_ARMOR = 150;
 const PLATE_VAL = 50;
 const MAX_PLATES = 5;
 const BOT_NAMES = ["GHOST-AI", "VIPER-04", "REAPER", "KESTREL", "NOMAD-7", "SPECTRE"];
@@ -265,7 +265,6 @@ const SFX = {
   shot(isPistol = false, vol = 1.0, isDistant = false) {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
-
     const key = isPistol ? "pistol_shot" : "m4_shot";
     if (this.playSample(key, vol * 1.05, 0.95, 1.05, isDistant ? 0.55 : 0.24, isDistant)) return;
 
@@ -314,12 +313,10 @@ const SFX = {
     this.blast(t + 0.012, 0.032, false, "bandpass", 4000, 2600, 2.8, 0.30, true, false);
   },
 
-  // ===== WARZONE ARMOR PLATE INSERT, ARMOR BREAK & LOOT AUDIO =====
   plateVelcro() {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     if (this.playSample("plate_in", 0.95, 0.96, 1.04, 0.08)) return;
-    // Tactical vest velcro rip & pouch pull
     const t = this.ctx.currentTime;
     this.blast(t, 0.16, false, "bandpass", 2400, 3800, 1.4, 0.16);
     this.blast(t + 0.08, 0.12, true, "bandpass", 900, 1500, 1.2, 0.18);
@@ -328,8 +325,7 @@ const SFX = {
   plateLock() {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
-    if (this.buffers.plate_in) return; // Avoid double trigger when real plate_in.mp3 played
-    // Heavy ceramic ballistic plate sliding down & locking into carrier!
+    if (this.buffers.plate_in) return;
     const t = this.ctx.currentTime;
     this.blast(t, 0.12, true, "bandpass", 750, 1300, 1.5, 0.24);
     this.subPunch(t + 0.07, 0.095, 130, 38, 0.55);
@@ -340,12 +336,10 @@ const SFX = {
     if (this.muted) return;
     this.init(); if (!this.ctx) return;
     if (this.playSample("armor_break", isSelf ? 0.95 : 1.1, 0.96, 1.05, 0.18)) return;
-    // Iconic Warzone Crystalline Ceramic Shatter!
     const t = this.ctx.currentTime;
     this.blast(t, 0.06, false, "highpass", 3400, 6200, 1.1, 0.42, true, true);
     this.blast(t + 0.02, 0.19, false, "bandpass", 4800, 2400, 1.8, 0.34, true, false);
     this.subPunch(t, 0.08, 175, 52, 0.36);
-    // Shimmering ceramic shards
     [0.015, 0.042, 0.075, 0.115].forEach((d, idx) => {
       const f = 3800 + idx * 780 + Math.random() * 450;
       this.blast(t + d, 0.045, false, "bandpass", f, f * 0.85, 5.5, 0.16, true);
@@ -522,7 +516,6 @@ const P = {
   multiTimer: 0,
   uavReady: false,
   uavTimer: 0,
-  // Weapons & Draw-Rack
   wIdx: 0,
   pendingWIdx: 0,
   switchState: "none",
@@ -535,12 +528,10 @@ const P = {
   reloading: false,
   reloadTimer: 0,
   reloadFlags: { out: false, dropped: false, slide: false, slap: false, pull: false, release: false },
-  // Armor Plating State
   plating: false,
   plateTimer: 0,
   plateDur: 1.18,
   plateFlags: { velcro: false, insert: false },
-  // Inspect State
   inspecting: false,
   inspectTimer: 0,
   inspectDur: 3.4,
@@ -552,7 +543,6 @@ const P = {
   boltKick: 0,
   camShake: 0,
   muzzleTimer: 0,
-  // Locomotion
   joyX: 0, joyY: 0,
   keys: {},
   moveSpeedNorm: 0,
@@ -574,7 +564,6 @@ function buildArmorPlate3D(scale = 1.0) {
   const matBlueRim = new THREE.MeshPhongMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.45, specular: 0xbae6fd, shininess: 110 });
   const matStrip   = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-  // Main beveled-look tactical ceramic plate
   const main = new THREE.Mesh(new THREE.BoxGeometry(0.145 * scale, 0.175 * scale, 0.018 * scale), matCeramic);
   const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.095 * scale, 0.032 * scale, 0.019 * scale), matCeramic);
   topCap.position.y = 0.098 * scale;
@@ -749,12 +738,6 @@ function buildM4A1() {
   const m4LeftArm = buildTacticalArm(true);
   m4LeftArm.position.set(-0.045, -0.032, -0.25);
   m4LeftArm.rotation.set(0.24, -0.58, -0.28);
-  // Attach hidden 3D Ceramic Armor Plate inside Left Hand for Plating Animation
-  const m4Plate = buildArmorPlate3D(1.0);
-  m4Plate.position.set(0.03, -0.065, -0.04);
-  m4Plate.rotation.set(0.15, 0.25, 0.05);
-  m4Plate.visible = false;
-  m4LeftArm.add(m4Plate);
   g.add(m4LeftArm);
 
   const m4RightArm = buildTacticalArm(false);
@@ -768,7 +751,6 @@ function buildM4A1() {
   VM.m4MagBullet = magBullet;
   VM.m4LeftArm = m4LeftArm;
   VM.m4RightArm = m4RightArm;
-  VM.m4Plate = m4Plate;
   VM.m4MagRest = { x: 0, y: -0.06, z: -0.062 };
   VM.m4LeftRest = { x: -0.045, y: -0.032, z: -0.25, rx: 0.24, ry: -0.58, rz: -0.28 };
 
@@ -822,18 +804,12 @@ function buildPistol() {
   const pLeftArm = buildTacticalArm(true);
   pLeftArm.position.set(-0.036, -0.076, 0.052);
   pLeftArm.rotation.set(0.26, -0.42, -0.22);
-  const pPlate = buildArmorPlate3D(1.0);
-  pPlate.position.set(0.03, -0.065, -0.04);
-  pPlate.rotation.set(0.15, 0.25, 0.05);
-  pPlate.visible = false;
-  pLeftArm.add(pPlate);
   g.add(pLeftArm);
 
   VM.pistolSlide = pistolSlide;
   VM.pistolMag = pistolMag;
   VM.pChamberRound = pChamberRound;
   VM.pLeftArm = pLeftArm;
-  VM.pPlate = pPlate;
   VM.pMagRest = { x: 0, y: -0.08, z: 0.048 };
   VM.pLeftRest = { x: -0.036, y: -0.076, z: 0.052, rx: 0.26, ry: -0.42, rz: -0.22 };
 
@@ -859,6 +835,21 @@ function setupViewmodel() {
 
   gunRoot.add(m4Model, pistolModel, muzzleFlashMesh, muzzleLight);
   camera.add(gunRoot);
+
+  // Dedicated Independent Camera-Space Rig for Armor Plating (forearm cleanly anchors to bottom-left!)
+  const plateRig = new THREE.Group();
+  const plateMesh = buildArmorPlate3D(1.0);
+  const plateArm = buildTacticalArm(true);
+  // Hand grips left edge of plate; positive rx (+0.66) angles forearm cleanly DOWN-LEFT-BACK off bottom edge!
+  plateArm.position.set(-0.068, -0.032, 0.022);
+  plateArm.rotation.set(0.66, -0.46, -0.14);
+  plateRig.add(plateMesh, plateArm);
+  plateRig.visible = false;
+  camera.add(plateRig);
+
+  VM.plateRig = plateRig;
+  VM.plateMesh = plateMesh;
+
   scene.add(camera);
 
   VM.sp = {
@@ -875,7 +866,7 @@ function setupViewmodel() {
   };
 }
 
-// ==================== DROPPED ARMOR PLATE PICKUPS, SHELLS & MAGS ====================
+// ==================== DROPPED ARMOR + AMMO PICKUPS, SHELLS & MAGS ====================
 function spawnArmorPlateDrop(pos) {
   if (plateDrops.length >= 8) {
     const old = plateDrops.shift();
@@ -949,17 +940,19 @@ function resetWeaponRig() {
   VM.m4Mag.position.set(VM.m4MagRest.x, VM.m4MagRest.y, VM.m4MagRest.z);
   VM.m4Mag.rotation.set(0, 0, 0);
   VM.m4Bolt.position.z = 0;
+  VM.m4LeftArm.visible = true;
   VM.m4LeftArm.position.set(VM.m4LeftRest.x, VM.m4LeftRest.y, VM.m4LeftRest.z);
   VM.m4LeftArm.rotation.set(VM.m4LeftRest.rx, VM.m4LeftRest.ry, VM.m4LeftRest.rz);
-  if (VM.m4Plate) VM.m4Plate.visible = false;
 
   VM.pistolMag.visible = true;
   VM.pistolMag.position.set(VM.pMagRest.x, VM.pMagRest.y, VM.pMagRest.z);
   VM.pistolMag.rotation.set(0, 0, 0);
   VM.pistolSlide.position.z = 0;
+  VM.pLeftArm.visible = true;
   VM.pLeftArm.position.set(VM.pLeftRest.x, VM.pLeftRest.y, VM.pLeftRest.z);
   VM.pLeftArm.rotation.set(VM.pLeftRest.rx, VM.pLeftRest.ry, VM.pLeftRest.rz);
-  if (VM.pPlate) VM.pPlate.visible = false;
+
+  if (VM.plateRig) VM.plateRig.visible = false;
 }
 
 function setProgressBar(show, text = "", pct = 0, isPlating = false) {
@@ -988,12 +981,12 @@ function cancelPlating() {
 function startPlating() {
   if (!P.alive || P.matchOver || P.reloading || P.switchState !== "none" || P.plating || !m4Model) return;
   if (P.armor >= MAX_ARMOR) {
-    showStreakBanner("เกราะเต็ม 3 แผ่นแล้ว");
+    showStreakBanner("เกราะเต็ม 3 แผ่นแล้ว", "#38bdf8");
     return;
   }
   if (P.plates <= 0) {
     SFX.empty();
-    showStreakBanner("ไม่มีแผ่นเกราะ! ยิงบอทเพื่อเก็บเกราะ");
+    showStreakBanner("ไม่มีแผ่นเกราะ! ยิงบอทเพื่อเก็บเกราะ", "#facc15");
     return;
   }
   if (P.inspecting) cancelInspect();
@@ -1002,61 +995,66 @@ function startPlating() {
   document.getElementById("btn-ads").classList.remove("active");
 
   P.plating = true;
-  P.plateDur = 1.18;
+  P.plateDur = 1.15;
   P.plateTimer = P.plateDur;
   P.plateFlags = { velcro: false, insert: false };
   document.getElementById("btn-plate").classList.add("plating");
-  setProgressBar(true, "INSERTING ARMOR PLATE...", 0, true);
+  setProgressBar(true, "ARMOR PLATE...", 0, true);
 }
 
-// Warzone 3D Ceramic Armor Plate Insertion Animation!
+// Clean Camera-Space Warzone Plate Insertion (Zero Screen-Blocking Arm Glitch!)
 function applyWarzonePlatePose(p) {
   const off = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
   const f = P.plateFlags;
-  const arm = P.wIdx === 0 ? VM.m4LeftArm : VM.pLeftArm;
-  const plate = P.wIdx === 0 ? VM.m4Plate : VM.pPlate;
-  const rest = P.wIdx === 0 ? VM.m4LeftRest : VM.pLeftRest;
+  const activeLeftArm = P.wIdx === 0 ? VM.m4LeftArm : VM.pLeftArm;
 
-  // Smoothly tuck weapon down-right out of the way so left hand + armor plate take center stage
-  const hold = p < 0.16 ? easeOut(p / 0.16) : p < 0.84 ? 1 : 1 - easeInOut((p - 0.84) / 0.16);
-  off.dx =  0.095 * hold;
-  off.dy = -0.115 * hold;
-  off.dz =  0.045 * hold;
-  off.rx = -0.34 * hold;
-  off.ry = -0.28 * hold;
-  off.rz = -0.26 * hold;
+  // Smoothly lower/tuck weapon to bottom-right out of the way
+  const tuck = p < 0.16 ? easeOut(p / 0.16) : p < 0.84 ? 1 : 1 - easeInOut((p - 0.84) / 0.16);
+  off.dx =  0.14 * tuck;
+  off.dy = -0.22 * tuck;
+  off.dz =  0.06 * tuck;
+  off.rx = -0.32 * tuck;
+  off.ry = -0.26 * tuck;
+  off.rz = -0.24 * tuck;
 
-  if (p < 0.24) {
-    // Stage 1: Left hand drops to vest pouch & grabs fresh ballistic plate
-    if (!f.velcro && p > 0.05) { f.velcro = true; SFX.plateVelcro(); }
-    const k = easeInOut(p / 0.24);
-    plate.visible = (k > 0.65);
-    arm.position.set(lerp(rest.x, -0.30, k), lerp(rest.y, -0.24, k), lerp(rest.z, -0.10, k));
-    arm.rotation.set(lerp(rest.rx, 0.35, k), lerp(rest.ry, -0.12, k), lerp(rest.rz, -0.22, k));
-  } else if (p < 0.56) {
-    // Stage 2: Bring ceramic plate clearly up into view in front of chest carrier
-    plate.visible = true;
-    const k = easeOut((p - 0.24) / 0.32);
-    arm.position.set(lerp(-0.30, -0.22, k), lerp(-0.24, 0.18, k), lerp(-0.10, -0.18, k));
-    arm.rotation.set(lerp(0.35, -0.22, k), lerp(-0.12, -0.32, k), lerp(-0.22, -0.06, k));
-  } else if (p < 0.82) {
-    // Stage 3: Shove ceramic plate straight down into chest carrier with weighty thump!
-    const k = easeInOut((p - 0.56) / 0.26);
-    plate.visible = (k < 0.72);
-    arm.position.set(lerp(-0.22, -0.24, k), lerp(0.18, -0.18, k), lerp(-0.18, -0.06, k));
-    arm.rotation.set(lerp(-0.22, 0.42, k), lerp(-0.32, -0.15, k), lerp(-0.06, -0.20, k));
-    if (k > 0.48 && !f.insert) {
+  // Swap weapon's left arm for the dedicated camera-space plateRig cleanly
+  const showPlate = p > 0.06 && p < 0.94;
+  activeLeftArm.visible = !showPlate;
+  VM.plateRig.visible = showPlate;
+
+  if (!showPlate) return off;
+
+  if (p < 0.30) {
+    // Stage 1: Pull fresh blue ballistic plate up from bottom-left pouch
+    if (!f.velcro && p > 0.08) { f.velcro = true; SFX.plateVelcro(); }
+    const k = easeOut((p - 0.06) / 0.24);
+    VM.plateRig.position.set(lerp(-0.18, -0.02, k), lerp(-0.44, -0.08, k), lerp(-0.34, -0.33, k));
+    VM.plateRig.rotation.set(lerp(-0.05, -0.14, k), lerp(0.24, 0.12, k), lerp(0.18, 0.04, k));
+    VM.plateMesh.visible = true;
+  } else if (p < 0.46) {
+    // Stage 2: Align plate squarely above vest carrier pocket
+    const k = easeInOut((p - 0.30) / 0.16);
+    VM.plateRig.position.set(lerp(-0.02, -0.01, k), lerp(-0.08, -0.07, k), lerp(-0.33, -0.30, k));
+    VM.plateRig.rotation.set(lerp(-0.14, -0.24, k), lerp(0.12, 0.06, k), lerp(0.04, 0.01, k));
+    VM.plateMesh.visible = true;
+  } else if (p < 0.80) {
+    // Stage 3: Shove plate straight DOWN into chest vest with solid lock thump!
+    const k = easeInOut((p - 0.46) / 0.34);
+    VM.plateRig.position.set(lerp(-0.01, -0.03, k), lerp(-0.07, -0.39, k), lerp(-0.30, -0.25, k));
+    VM.plateRig.rotation.set(lerp(-0.24, -0.10, k), lerp(0.06, 0.10, k), lerp(0.01, 0.08, k));
+    VM.plateMesh.visible = (k < 0.78);
+    if (k > 0.52 && !f.insert) {
       f.insert = true;
       SFX.plateLock();
       VM.sp.camDip.impulse(-0.62);
-      VM.sp.jumpY.impulse(-0.38);
+      VM.sp.jumpY.impulse(-0.32);
     }
   } else {
-    // Stage 4: Snap left hand back onto weapon (or ready for next plate!)
-    plate.visible = false;
-    const k = easeInOut((p - 0.82) / 0.18);
-    arm.position.set(lerp(-0.24, rest.x, k), lerp(-0.18, rest.y, k), lerp(-0.06, rest.z, k));
-    arm.rotation.set(lerp(0.42, rest.rx, k), lerp(-0.15, rest.ry, k), lerp(-0.20, rest.rz, k));
+    // Stage 4: Drop hand cleanly down-left before weapon raises back up
+    const k = easeInOut((p - 0.80) / 0.14);
+    VM.plateRig.position.set(lerp(-0.03, -0.18, k), lerp(-0.39, -0.48, k), lerp(-0.25, -0.32, k));
+    VM.plateRig.rotation.set(-0.10, 0.15, 0.12);
+    VM.plateMesh.visible = false;
   }
   return off;
 }
@@ -1472,7 +1470,7 @@ function respawnBot(bot) {
   }
   bot.mesh.position.set(best.x + (Math.random() - 0.5) * 2, 0, best.z + (Math.random() - 0.5) * 2);
   bot.hp = 100;
-  bot.armor = 100; // 2 Warzone Armor Plates on Bots
+  bot.armor = 100;
   bot.alive = true;
   bot.mesh.visible = true;
   bot.fireCd = 0.9 + Math.random() * 0.6;
@@ -1654,7 +1652,6 @@ function fireWeapon() {
     const { bot, isHead } = hit.object.userData;
     const dmg = Math.round(w.dmg * (isHead ? w.headMult : 1.0));
 
-    // Apply damage through Bot Armor first (Warzone style!)
     const hadArmor = bot.armor > 0;
     let armorBroke = false;
     if (hadArmor) {
@@ -1703,7 +1700,6 @@ function handleBotKilled(bot, weaponName, isHead) {
   bot.mesh.visible = false;
   bot.respawnTimer = 3.2;
 
-  // Drop a glowing blue Armor Plate on the ground to loot!
   spawnArmorPlateDrop(bot.mesh.position);
 
   P.kills++;
@@ -1855,7 +1851,6 @@ function hurtPlayer(dmg, attackerName, attackerPos) {
     P.hp = Math.max(0, P.hp - dmg);
   }
 
-  // Spawn live 360° Directional Damage Indicator pointing toward attacker!
   addDamageIndicator(attackerPos, armorAbsorbedAll);
 
   if (!armorAbsorbedAll) {
@@ -1945,7 +1940,7 @@ window.restartMatch = () => {
 
 window.cycleSens = () => {
   sensIdx = (sensIdx + 1) % sensLevels.length;
-  document.getElementById("btn-sens").textContent = "ความไว: " + sensLevels[sensIdx].name;
+  document.getElementById("btn-sens").textContent = "ไว: " + sensLevels[sensIdx].name;
 };
 
 window.toggleMute = () => {
@@ -2208,7 +2203,6 @@ function drawRadar(nowSec) {
     ctx.fillRect(rx - (b.w * sc) / 2, rz - (b.d * sc) / 2, b.w * sc, b.d * sc);
   });
 
-  // Dropped Armor Plates (Small Cyan Squares on Radar!)
   ctx.fillStyle = "#38bdf8";
   plateDrops.forEach(d => {
     const dx = (d.mesh.position.x - P.pos.x) * sc;
@@ -2313,7 +2307,6 @@ function startFPSGame() {
       if (P.muzzleTimer <= 0) { muzzleFlashMesh.visible = false; muzzleLight.intensity = 0; }
     }
 
-    // Active Weapon Action Pose: Switch / Draw-Rack / Reload / Armor Plating / Inspect
     let actOff = { dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0 };
 
     if (P.switchState === "down") {
@@ -2362,7 +2355,6 @@ function startFPSGame() {
         P.armor = Math.min(MAX_ARMOR, P.armor + PLATE_VAL);
         updateArmorUI();
 
-        // Warzone "Apply All": auto-chain next plate if still below 3 full plates!
         if (P.armor < MAX_ARMOR && P.plates > 0) {
           P.plateTimer = P.plateDur;
           P.plateFlags = { velcro: false, insert: false };
@@ -2390,7 +2382,6 @@ function startFPSGame() {
 
     if (P.firing && !P.semiLocked) fireWeapon();
 
-    // Auto-Health Regen (Armor only regenerates via Armor Plates!)
     if (P.alive && P.hp < 100 && (nowSec - P.lastHurt) > 3.5) {
       P.hp = Math.min(100, P.hp + 24 * dt);
       updateHPUI();
@@ -2462,7 +2453,7 @@ function startFPSGame() {
       P.eyeH += (targetEye - P.eyeH) * (1 - Math.exp(-15 * dt));
     }
 
-    // Update Dropped Armor Plate Pickups
+    // Update Dropped Armor Plate + Ammo Pickups
     for (let i = plateDrops.length - 1; i >= 0; i--) {
       const d = plateDrops[i];
       d.life -= dt;
@@ -2470,12 +2461,19 @@ function startFPSGame() {
       d.mesh.position.y = 0.36 + Math.sin(nowSec * 3.5 + i) * 0.07;
 
       const dist = Math.hypot(d.mesh.position.x - P.pos.x, d.mesh.position.z - P.pos.z);
-      if (P.alive && dist < 1.85 && P.plates < MAX_PLATES) {
-        const gain = Math.min(2, MAX_PLATES - P.plates);
-        P.plates += gain;
+      const needsPlate = P.plates < MAX_PLATES;
+      const needsAmmo = P.reserve[0] < WEAPONS[0].maxReserve || P.reserve[1] < WEAPONS[1].maxReserve;
+
+      if (P.alive && dist < 1.85 && (needsPlate || needsAmmo)) {
+        const gainP = Math.min(2, MAX_PLATES - P.plates);
+        P.plates += gainP;
+        P.reserve[0] = Math.min(WEAPONS[0].maxReserve, P.reserve[0] + 30);
+        P.reserve[1] = Math.min(WEAPONS[1].maxReserve, P.reserve[1] + 12);
         SFX.lootPlate();
         updateArmorUI();
-        showStreakBanner(`เก็บแผ่นเกราะ +${gain}`, "#38bdf8");
+        updateAmmoUI();
+        const msg = gainP > 0 ? `เก็บเกราะ +${gainP} และกระสุน!` : "เติมกระสุนสำรอง +30!";
+        showStreakBanner(msg, "#38bdf8");
         scene.remove(d.mesh);
         plateDrops.splice(i, 1);
       } else if (d.life <= 0) {
