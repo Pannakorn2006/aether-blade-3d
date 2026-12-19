@@ -1,4 +1,4 @@
-// ==================== HUD, VECTOR ICONS, MODALS, MINIMAP & MAIN LOOP ====================
+// ==================== HUD, VECTOR ICONS, CHEST LOOT, MODALS & MAIN LOOP (v0.6.0) ====================
 let lastFrameTime = 0, fpsCount = 0, fpsTimer = 0, miniTimer = 0, toastTimer = null;
 
 // Clean White Vector SVG Icons
@@ -15,6 +15,17 @@ const ICONS = {
   dark:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>`,
   dash:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 17l4.5-5L5 7h3.5l4.5 5-4.5 5H5zm6.5 0l4.5-5-4.5-5H15l4.5 5-4.5 5h-3.5z"/></svg>`
 };
+
+function ensureCinematicGrade() {
+  if (document.getElementById("cinematic-vignette")) return;
+  const v = document.createElement("div");
+  v.id = "cinematic-vignette";
+  v.style.cssText = [
+    "position:fixed", "inset:0", "pointer-events:none", "z-index:4",
+    "background:radial-gradient(ellipse at center, rgba(255,215,160,0.03) 48%, rgba(12,16,34,0.44) 100%)"
+  ].join(";");
+  document.body.appendChild(v);
+}
 
 function getSkillVectorIcon(sk, mKey) {
   if (sk.type === "buff" || sk.type === "strike") return ICONS.bolt;
@@ -74,7 +85,7 @@ function updateHUD() {
   document.getElementById("ui-gold").textContent = state.gold.toLocaleString();
   document.getElementById("ui-exp-fill").style.width = Math.min(100, (state.exp / getExpNeed()) * 100) + "%";
   document.getElementById("ui-zone").textContent = state.island === 1
-    ? (G.player && G.player.position.x > 22 ? "ทุ่งป่าฝึกหัด" : "หมู่บ้านสายลม")
+    ? (G.player && G.player.position.x > 22 ? "ป่าเรืองแสงยามค่ำ" : "ป้อมแสงจันทร์")
     : "ซากวิหารต้องสาป";
 
   document.getElementById("ui-hp-txt").textContent = `${Math.ceil(state.hp)} / ${maxHp}`;
@@ -223,7 +234,7 @@ function openModal(type) {
             </div>
           </div>
           <div>
-            <div class="opt-group-title">คุณภาพกราฟิก (แสงเงา + ความหนาแน่นหญ้า)</div>
+            <div class="opt-group-title">คุณภาพกราฟิก (แสงโคมไฟ + เงา + หญ้า 3D)</div>
             <div class="opt-pills">
               ${qualOpts.map(q => q.soon
                 ? `<button class="opt-pill soon" onclick="showToast('กราฟิกระดับสูงสุด: เร็วๆ นี้ ยังไม่เปิดให้ใช้งาน')">${q.lbl}</button>`
@@ -281,12 +292,29 @@ window.rollGacha = () => {
 window.setFPS = (f) => { state.settings.fpsCap = f; saveGame(); openModal("settings"); };
 window.setQuality = (q) => { state.settings.quality = q; applyGraphics(); saveGame(); openModal("settings"); };
 window.resetSave = () => { localStorage.removeItem(SAVE_KEY); location.reload(); };
+
 window.doInteract = () => {
   if (!G.activeInteract) return;
   if (G.activeInteract.type === "portal") {
     SFX.play("skill");
     buildIsland(G.activeInteract.destIsland);
-    showToast(G.activeInteract.destIsland === 2 ? "เข้าสู่ซากวิหารต้องสาป!" : "กลับสู่หมู่บ้านสายลม");
+    showToast(G.activeInteract.destIsland === 2 ? "เข้าสู่ซากวิหารต้องสาป!" : "กลับสู่ป้อมแสงจันทร์");
+  } else if (G.activeInteract.type === "chest") {
+    const ch = G.activeInteract.chest;
+    if (!ch || ch.opened) return;
+    ch.opened = true;
+    ch.sparkle.visible = false;
+    if (!state.openedChests) state.openedChests = [];
+    if (!state.openedChests.includes(ch.id)) state.openedChests.push(ch.id);
+    state.gold += ch.goldReward;
+    addExp(45);
+    SFX.play("loot");
+    if (typeof spawnBurst === "function") spawnBurst(ch.mesh.position, 0xffd54f, 3.0);
+    showToast(`เปิดหีบสมบัติสำเร็จ! ได้รับ +${ch.goldReward} Gold และ +45 EXP`);
+    G.activeInteract = null;
+    document.getElementById("interact-btn").style.display = "none";
+    saveGame();
+    updateHUD();
   } else {
     openModal(G.activeInteract.id);
   }
@@ -295,7 +323,7 @@ window.doInteract = () => {
 function enablePlayerShadows() {
   if (!G.player) return;
   G.player.traverse(ch => {
-    if (ch.isMesh && !ch.userData.isBlobShadow && !ch.material.transparent) {
+    if (ch.isMesh && !ch.userData.isBlobShadow && ch.material && !ch.material.transparent) {
       ch.castShadow = true;
     }
   });
@@ -308,7 +336,6 @@ function applyGraphics() {
   G.renderer.setPixelRatio(dprMap[q] || 1.2);
   G.renderer.setSize(window.innerWidth, window.innerHeight, false);
 
-  // Toggle Real Soft Shadows cleanly by graphics tier
   const wantShadows = (q !== "smooth");
   if (G.renderer.shadowMap.enabled !== wantShadows) {
     G.renderer.shadowMap.enabled = wantShadows;
@@ -316,9 +343,7 @@ function applyGraphics() {
       G.scene.traverse(o => { if (o.material && !o.material.isShaderMaterial) o.material.needsUpdate = true; });
     }
   }
-  if (G.sunLight) {
-    G.sunLight.castShadow = wantShadows;
-  }
+  if (G.sunLight) G.sunLight.castShadow = wantShadows;
   if (typeof applyWorldGraphics === "function") applyWorldGraphics();
 }
 
@@ -335,12 +360,22 @@ function drawMinimap() {
   ctx.moveTo(0, cy); ctx.lineTo(76, cy);
   ctx.stroke();
 
+  // Unopened Treasure Chests (Warm Amber)
+  if (G.worldAnim && G.worldAnim.chests) {
+    ctx.fillStyle = "#ffbb33";
+    G.worldAnim.chests.forEach(ch => {
+      if (ch.opened) return;
+      const dx = (ch.x - G.player.position.x) * scale, dz = (ch.z - G.player.position.z) * scale;
+      if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 2.5, cy + dz - 2.5, 5, 5);
+    });
+  }
+
   ctx.fillStyle = "#fde047";
   G.npcs.forEach(n => {
     const dx = (n.x - G.player.position.x) * scale, dz = (n.z - G.player.position.z) * scale;
     if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 2.5, cy + dz - 2.5, 5, 5);
   });
-  ctx.fillStyle = "#c084fc";
+  ctx.fillStyle = "#a78bfa";
   G.portals.forEach(p => {
     const dx = (p.x - G.player.position.x) * scale, dz = (p.z - G.player.position.z) * scale;
     if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 3, cy + dz - 3, 6, 6);
@@ -386,11 +421,12 @@ function updateLabels() {
 
 function startGame() {
   loadSave();
+  ensureCinematicGrade();
   const verEl = document.querySelector(".ver-tag");
-  if (verEl) verEl.textContent = "v0.5.6";
+  if (verEl) verEl.textContent = "v0.6.0";
 
   G.scene = new THREE.Scene();
-  G.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 220);
+  G.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 220);
   G.renderer = new THREE.WebGLRenderer({
     canvas: document.getElementById("game-canvas"),
     antialias: true, powerPreference: "high-performance"
@@ -398,7 +434,7 @@ function startGame() {
   G.renderer.shadowMap.enabled = (state.settings.quality !== "smooth");
   G.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   G.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  G.renderer.toneMappingExposure = 1.08;
+  G.renderer.toneMappingExposure = 1.14;
 
   G.targetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1.25, 24),
