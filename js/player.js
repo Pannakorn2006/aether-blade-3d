@@ -1,4 +1,4 @@
-// ==================== STYLIZED ANIME SAMURAI HERO + LOCKED OVER-THE-SHOULDER (OTS) CAMERA ====================
+// ==================== ANIME SAMURAI HERO + ARTICULATED HUMAN LOCOMOTION + LOCKED OTS CAMERA ====================
 function makeKimonoPatternTex(baseHex, accentHex) {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -74,7 +74,7 @@ function ensureReticle() {
   ret.id = "ots-reticle";
   ret.style.cssText = [
     "position:fixed", "left:50%", "top:50%",
-    "width:10px", "height:10px",
+    "width:9px", "height:9px",
     "transform:translate(-50%,-50%) rotate(45deg)",
     "border:1.5px solid rgba(255,255,255,0.92)",
     "background:rgba(253,224,71,0.85)",
@@ -87,15 +87,15 @@ function ensureReticle() {
 function initCameraState() {
   G.cam = {
     yaw: 0,
-    pitch: 0.08,        // Locked eye-level over-the-shoulder angle
-    dist: 3.15,         // Fixed close-up framing (head to knees on left side)
-    baseDist: 3.15,
+    pitch: 0.14,        // Natural OTS angle showing full stride & horizon
+    dist: 4.05,         // Slightly wider OTS framing so legs stay clear of center HUD
+    baseDist: 4.05,
     targetYaw: 0,
-    targetPitch: 0.08,
+    targetPitch: 0.14,
     velYaw: 0,
     velPitch: 0,
     dragging: false,
-    lookPos: new THREE.Vector3(0, 1.56, 4.2),
+    lookPos: new THREE.Vector3(0, 1.38, 4.2),
     fov: 52,
     shake: 0,
     prevAtkAnim: 0
@@ -109,10 +109,10 @@ function buildPlayer() {
   ensureReticle();
 
   G.player = new THREE.Group();
-  G.player.rotation.y = Math.PI; // Start facing away from camera into the scene
+  G.player.rotation.y = Math.PI;
   G.player.add(makeBlobShadow(0.76));
 
-  // Soft Cryo / Aether Ground Ring + Floating Petals/Motes
+  // Soft Cryo / Aether Ground Ring + Floating Motes
   const auraGroup = new THREE.Group();
   const groundRune = new THREE.Mesh(
     new THREE.RingGeometry(0.68, 0.78, 28),
@@ -136,9 +136,16 @@ function buildPlayer() {
   G.pParts.groundRune = groundRune;
   G.pParts.auraMotes = auraMotes;
 
+  // Root Body (handles turn-banking lean & vertical bounce)
   const body = new THREE.Group();
   G.player.add(body);
   G.pParts.body = body;
+
+  // Articulated Pelvis / Hips (handles weight shift, pelvic drop & hip twist)
+  const hips = new THREE.Group();
+  hips.position.y = 0.94;
+  body.add(hips);
+  G.pParts.hips = hips;
 
   const skirtTex  = makeKimonoPatternTex("#1e2756", "#eab308");
   const sleeveTex = makeSleeveTex();
@@ -158,10 +165,9 @@ function buildPlayer() {
   G.pParts.skirtMat = matSkirt;
   G.pParts.obiMat = matNavy.clone();
 
-  // ==================== UPPER BODY ====================
+  // ==================== UPPER BODY (CHILD OF HIPS FOR COUNTER-TWIST) ====================
   const upperBody = new THREE.Group();
-  upperBody.position.y = 0.94;
-  body.add(upperBody);
+  hips.add(upperBody);
   G.pParts.upperBody = upperBody;
 
   const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.24, 14), matNavy);
@@ -254,24 +260,24 @@ function buildPlayer() {
     G.pParts.tassels.push({ pivot: tPivot, phase: idx * 1.4 });
   });
 
-  // ==================== 6-PANEL PLEATED BATTLE SKIRT ====================
+  // ==================== 6-PANEL PLEATED BATTLE SKIRT (ATTACHED TO HIPS) ====================
   const skirtRoot = new THREE.Group();
   skirtRoot.position.y = 0.08;
-  upperBody.add(skirtRoot);
+  hips.add(skirtRoot);
 
-  const innerSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 0.56, 16, 1, true), matNavy);
+  const innerSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 0.54, 16, 1, true), matNavy);
   innerSkirt.material.side = THREE.DoubleSide;
-  innerSkirt.position.y = -0.28;
+  innerSkirt.position.y = -0.27;
   skirtRoot.add(innerSkirt);
 
   G.pParts.skirtPanels = [];
   const panelConfigs = [
-    { name: "backC",  ang: Math.PI,          w: 0.44, h: 0.68, rad: 0.22, tilt: 0.22, isBack: true },
-    { name: "backL",  ang: Math.PI * 0.68,   w: 0.42, h: 0.72, rad: 0.23, tilt: 0.34, isBack: true },
-    { name: "backR",  ang: -Math.PI * 0.68,  w: 0.42, h: 0.72, rad: 0.23, tilt: 0.34, isBack: true },
-    { name: "sideL",  ang: Math.PI * 0.38,   w: 0.36, h: 0.68, rad: 0.23, tilt: 0.32, isSide: 1 },
-    { name: "sideR",  ang: -Math.PI * 0.38,  w: 0.36, h: 0.68, rad: 0.23, tilt: 0.32, isSide: -1 },
-    { name: "frontC", ang: 0,                w: 0.38, h: 0.58, rad: 0.21, tilt: 0.16, isFront: true }
+    { name: "backC",  ang: Math.PI,          w: 0.44, h: 0.66, rad: 0.22, tilt: 0.22, isBack: true },
+    { name: "backL",  ang: Math.PI * 0.68,   w: 0.42, h: 0.70, rad: 0.23, tilt: 0.34, isBack: true },
+    { name: "backR",  ang: -Math.PI * 0.68,  w: 0.42, h: 0.70, rad: 0.23, tilt: 0.34, isBack: true },
+    { name: "sideL",  ang: Math.PI * 0.38,   w: 0.36, h: 0.66, rad: 0.23, tilt: 0.32, isSide: 1 },
+    { name: "sideR",  ang: -Math.PI * 0.38,  w: 0.36, h: 0.66, rad: 0.23, tilt: 0.32, isSide: -1 },
+    { name: "frontC", ang: 0,                w: 0.38, h: 0.56, rad: 0.21, tilt: 0.16, isFront: true }
   ];
 
   panelConfigs.forEach((cfg) => {
@@ -391,64 +397,93 @@ function buildPlayer() {
   }
   G.pParts.ponyChain = ponyChain;
 
-  // ==================== LEGS & ARMS ====================
+  // ==================== ARTICULATED LEGS WITH REAL BENDING KNEES ====================
   function makeLeg(xPos) {
-    const leg = new THREE.Group();
-    leg.position.set(xPos, 0.94, 0);
+    const hipJoint = new THREE.Group();
+    hipJoint.position.set(xPos, 0, 0);
+
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.082, 0.44, 12), matSkin);
     thigh.position.y = -0.22;
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 10), matSkin);
-    knee.position.y = -0.44;
-    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.058, 0.4, 12), matSkin);
-    calf.position.y = -0.64;
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.062, 0.22, 10), matWhite);
-    sock.position.y = -0.78;
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), matBlack);
-    boot.position.set(0, -0.9, 0.04);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.08), matGold);
-    strap.position.set(0, -0.85, 0.04);
-    leg.add(thigh, knee, calf, sock, boot, strap);
-    return leg;
-  }
-  G.pParts.legL = makeLeg(0.135);
-  G.pParts.legR = makeLeg(-0.135);
-  body.add(G.pParts.legL, G.pParts.legR);
+    hipJoint.add(thigh);
 
+    // Knee Joint (rotates +X to bend calf cleanly backward)
+    const kneeJoint = new THREE.Group();
+    kneeJoint.position.set(0, -0.44, 0);
+
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 10), matSkin);
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.058, 0.40, 12), matSkin);
+    calf.position.y = -0.20;
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.062, 0.22, 10), matWhite);
+    sock.position.y = -0.34;
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), matBlack);
+    boot.position.set(0, -0.46, 0.04);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.08), matGold);
+    strap.position.set(0, -0.41, 0.04);
+
+    kneeJoint.add(kneeCap, calf, sock, boot, strap);
+    hipJoint.add(kneeJoint);
+    return { hipJoint, kneeJoint };
+  }
+  const legLObj = makeLeg(0.135);
+  const legRObj = makeLeg(-0.135);
+  G.pParts.legL = legLObj.hipJoint;
+  G.pParts.kneeL = legLObj.kneeJoint;
+  G.pParts.legR = legRObj.hipJoint;
+  G.pParts.kneeR = legRObj.kneeJoint;
+  hips.add(G.pParts.legL, G.pParts.legR);
+
+  // ==================== ARTICULATED ARMS WITH REAL BENDING ELBOWS ====================
   G.pParts.sleeves = [];
   function makeArm(xPos) {
-    const arm = new THREE.Group();
-    arm.position.set(xPos, 0.58, 0);
+    const shoulderJoint = new THREE.Group();
+    shoulderJoint.position.set(xPos, 0.58, 0);
+
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), matWhite);
-    const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.16, 0.34, 12), matSleeve);
-    upperSleeve.position.y = -0.17;
+    const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.16, 0.32, 12), matSleeve);
+    upperSleeve.position.y = -0.16;
+
     const sleeveDrape = new THREE.Group();
-    sleeveDrape.position.set(0, -0.24, -0.02);
+    sleeveDrape.position.set(0, -0.22, -0.02);
     const drapeMesh = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 10, 1, true), matSleeve);
     drapeMesh.position.y = -0.12;
     sleeveDrape.add(drapeMesh);
     G.pParts.sleeves.push(sleeveDrape);
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.34, 10), matWhite);
-    forearm.position.y = -0.44;
+    shoulderJoint.add(shoulder, upperSleeve, sleeveDrape);
+
+    // Elbow Joint (rotates -X to bend forearm naturally forward)
+    const elbowJoint = new THREE.Group();
+    elbowJoint.position.set(0, -0.30, 0);
+
+    const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), matWhite);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.32, 10), matWhite);
+    forearm.position.y = -0.16;
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 10), matGold);
-    cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.58;
+    cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.28;
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), matSkin);
-    hand.position.y = -0.63;
-    arm.add(shoulder, upperSleeve, sleeveDrape, forearm, cuff, hand);
-    return arm;
+    hand.position.y = -0.34;
+
+    elbowJoint.add(elbowCap, forearm, cuff, hand);
+    shoulderJoint.add(elbowJoint);
+    return { shoulderJoint, elbowJoint };
   }
-  G.pParts.armL = makeArm(0.32);
-  G.pParts.armR = makeArm(-0.32);
+  const armLObj = makeArm(0.31);
+  const armRObj = makeArm(-0.31);
+  G.pParts.armL = armLObj.shoulderJoint;
+  G.pParts.elbowL = armLObj.elbowJoint;
+  G.pParts.armR = armRObj.shoulderJoint;
+  G.pParts.elbowR = armRObj.elbowJoint;
   upperBody.add(G.pParts.armL, G.pParts.armR);
 
+  // Weapon Socket attached to Right Wrist (inside elbowR)
   G.pParts.handR = new THREE.Group();
-  G.pParts.handR.position.set(-0.02, -0.64, 0.06);
-  G.pParts.armR.add(G.pParts.handR);
+  G.pParts.handR.position.set(-0.02, -0.34, 0.04);
+  G.pParts.elbowR.add(G.pParts.handR);
 
   G.pParts.swordGroup = new THREE.Group();
   G.pParts.handR.add(G.pParts.swordGroup);
 
   const orbGroup = new THREE.Group();
-  orbGroup.position.set(-0.06, -0.04, 0.26);
+  orbGroup.position.set(-0.06, -0.04, 0.24);
   const orbCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 1), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
   const orbRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.022, 8, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
   const orbRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.016, 8, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }));
@@ -461,7 +496,7 @@ function buildPlayer() {
   G.pParts.orbCore = orbCore;
   G.pParts.orbRing1 = orbRing1;
   G.pParts.orbRing2 = orbRing2;
-  G.pParts.phys = { prevYaw: Math.PI, swayZ: 0, flowBack: 0 };
+  G.pParts.phys = { prevYaw: Math.PI, swayZ: 0, flowBack: 0, runBlend: 0, bank: 0 };
 
   G.scene.add(G.player);
   refreshPlayerAppearance();
@@ -587,7 +622,6 @@ function setupInputs() {
   joy.addEventListener("pointerup", endJoy);
   joy.addEventListener("pointercancel", endJoy);
 
-  // Smooth Single-Finger OTS Aim Rotation (Distance stays strictly locked)
   const cv = document.getElementById("game-canvas");
   let camId = null, lastX = 0, lastY = 0;
 
@@ -612,8 +646,7 @@ function setupInputs() {
     const dYaw = -dx * 0.0062;
     const dPitch = dy * 0.0044;
     G.cam.targetYaw += dYaw;
-    // Locked comfortable OTS vertical look bounds
-    G.cam.targetPitch = Math.max(-0.24, Math.min(0.52, G.cam.targetPitch + dPitch));
+    G.cam.targetPitch = Math.max(-0.22, Math.min(0.56, G.cam.targetPitch + dPitch));
     G.cam.velYaw = dYaw * 12;
     G.cam.velPitch = dPitch * 8;
   });
@@ -650,57 +683,49 @@ function updateOTSCamera(dt, moving) {
   const cam = G.cam;
   if (!cam) return;
 
-  // 1. Subtle Combat Impact Shake on Heavy Combo 3
   if (G.atkAnim > cam.prevAtkAnim && G.atkType === 3) {
     cam.shake = 0.1;
   }
   cam.prevAtkAnim = G.atkAnim;
   if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 0.85);
 
-  // 2. Smooth Inertia Decay after Swipe
   if (!cam.dragging && (Math.abs(cam.velYaw) > 0.001 || Math.abs(cam.velPitch) > 0.001)) {
     cam.targetYaw += cam.velYaw * dt;
-    cam.targetPitch = Math.max(-0.24, Math.min(0.52, cam.targetPitch + cam.velPitch * dt));
+    cam.targetPitch = Math.max(-0.22, Math.min(0.56, cam.targetPitch + cam.velPitch * dt));
     const decay = Math.exp(-11 * dt);
     cam.velYaw *= decay;
     cam.velPitch *= decay;
   }
 
-  // 3. Crisp Frame-Rate Independent Damping
   const rotSmooth = 1 - Math.exp(-18 * dt);
   cam.yaw += (cam.targetYaw - cam.yaw) * rotSmooth;
   cam.pitch += (cam.targetPitch - cam.pitch) * rotSmooth;
 
-  // Distance stays locked at OTS close-up (tiny pullback only during Dash)
-  const targetDist = cam.baseDist + (G.dashTimer > 0 ? 0.48 : 0);
-  cam.dist += (targetDist - cam.dist) * (1 - Math.exp(-12 * dt));
+  const targetDist = cam.baseDist + (G.dashTimer > 0 ? 0.55 : moving ? 0.18 : 0);
+  cam.dist += (targetDist - cam.dist) * (1 - Math.exp(-10 * dt));
 
   G.camYaw = cam.yaw;
   G.camPitch = cam.pitch;
 
-  // 4. Right-Shoulder Offset (places character cleanly in the left third of screen)
+  // Responsive Right-Shoulder Offset (places character cleanly in left-third, clear of center HP bar)
   const rightX = Math.cos(cam.yaw);
   const rightZ = -Math.sin(cam.yaw);
-
-  // Responsive horizontal offset so framing looks great on both landscape & portrait
   const halfH = cam.dist * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5));
   const halfW = halfH * G.camera.aspect;
-  const shoulderOffset = Math.min(0.88, halfW * 0.34);
+  const shoulderOffset = Math.min(1.42, halfW * 0.42);
 
-  // Focus point near upper back / shoulder height (shows character from head to knees/shins)
   const desiredLook = new THREE.Vector3(
     G.player.position.x + rightX * shoulderOffset,
-    G.player.position.y + 1.56,
+    G.player.position.y + 1.38,
     G.player.position.z + rightZ * shoulderOffset
   );
 
   if (cam.lookPos.distanceTo(desiredLook) > 10) {
     cam.lookPos.copy(desiredLook);
   } else {
-    cam.lookPos.lerp(desiredLook, 1 - Math.exp(-18 * dt));
+    cam.lookPos.lerp(desiredLook, 1 - Math.exp(-15 * dt));
   }
 
-  // 5. Spherical OTS Orbit behind Right Shoulder + Ground Protection
   const cosP = Math.cos(cam.pitch);
   const sinP = Math.sin(cam.pitch);
   let effDist = cam.dist;
@@ -709,7 +734,7 @@ function updateOTSCamera(dt, moving) {
   if (cy < 0.55) {
     if (sinP < -0.02) {
       const maxDist = (cam.lookPos.y - 0.55) / (-sinP);
-      effDist = Math.max(1.8, Math.min(effDist, maxDist));
+      effDist = Math.max(2.0, Math.min(effDist, maxDist));
     }
     cy = 0.55;
   }
@@ -726,13 +751,26 @@ function updateOTSCamera(dt, moving) {
   G.camera.position.set(cx, cy, cz);
   G.camera.lookAt(cam.lookPos);
 
-  // 6. Cinematic Locked FOV (52 Idle -> 54.5 Run -> 60 Dash)
-  const desiredFov = G.dashTimer > 0 ? 60 : moving ? 54.5 : 52;
-  cam.fov += (desiredFov - cam.fov) * (1 - Math.exp(-9 * dt));
+  const desiredFov = G.dashTimer > 0 ? 60 : moving ? 55 : 52;
+  cam.fov += (desiredFov - cam.fov) * (1 - Math.exp(-8 * dt));
   if (Math.abs(G.camera.fov - cam.fov) > 0.05) {
     G.camera.fov = cam.fov;
     G.camera.updateProjectionMatrix();
   }
+}
+
+// ==================== HUMAN-LIKE 3D LOCOMOTION & SECONDARY PHYSICS ====================
+function calcLegStride(phase, blend) {
+  // Thigh swings forward (-X) and extends backward (+X)
+  const s = Math.sin(phase);
+  const thighX = (s > 0 ? -s * 0.86 : -s * 0.64) * blend;
+
+  // Knee bends sharply (+X) during forward recovery lift & cushions softly on weight-bearing stance
+  const swingBend = Math.pow(Math.max(0, Math.cos(phase + 0.18)), 1.25) * 1.28;
+  const stanceCushion = Math.max(0, -Math.cos(phase)) * 0.24;
+  const kneeX = (0.1 + swingBend + stanceCushion) * blend;
+
+  return { thighX, kneeX };
 }
 
 function updatePlayer(dt) {
@@ -743,6 +781,7 @@ function updatePlayer(dt) {
   if (G.keys.KeyD || G.keys.ArrowRight) ix += 1;
   const mag = Math.hypot(ix, iy);
   const moving = mag > 0.08;
+  const moveStrength = moving ? Math.min(1, mag) : 0;
 
   const fwdX = -Math.sin(G.camYaw), fwdZ = -Math.cos(G.camYaw);
   const rightX = Math.cos(G.camYaw), rightZ = -Math.sin(G.camYaw);
@@ -755,19 +794,18 @@ function updatePlayer(dt) {
     const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
     const mx = fwdX * (-ny) + rightX * nx;
     const mz = fwdZ * (-ny) + rightZ * nx;
-    // Slightly calmer backstep speed for natural OTS feel
-    const speed = ny > 0.4 ? 7.8 : 10.2;
+    const speed = 10.4 * (0.45 + 0.55 * moveStrength);
     G.player.position.x += mx * speed * dt;
     G.player.position.z += mz * speed * dt;
-  }
 
-  // Lock character facing forward along camera aim direction (Shift-Lock / OTS style)
-  if (G.atkAnim <= 0) {
-    const aimYaw = G.cam.yaw + Math.PI;
-    let diff = aimYaw - G.player.rotation.y;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    G.player.rotation.y += diff * Math.min(1, dt * 16);
+    // 360° Natural Turn-to-Run: character smoothly turns into Left/Right/Back movement!
+    if (G.atkAnim <= 0) {
+      const targetYaw = Math.atan2(mx, mz);
+      let diff = targetYaw - G.player.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      G.player.rotation.y += diff * (1 - Math.exp(-13 * dt));
+    }
   }
 
   G.player.position.x = Math.max(-22, Math.min(72, G.player.position.x));
@@ -776,16 +814,24 @@ function updatePlayer(dt) {
   const t = performance.now() * 0.001;
   const phys = G.pParts.phys;
 
+  // Angular turn velocity for natural body banking & cloth/hair inertia
   let yawDelta = G.player.rotation.y - phys.prevYaw;
   while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
   while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
   phys.prevYaw = G.player.rotation.y;
 
-  const targetFlow = G.dashTimer > 0 ? 1.55 : moving ? Math.min(1, mag) : 0;
-  phys.flowBack += (targetFlow - phys.flowBack) * Math.min(1, dt * 8.5);
-  const strafePush = moving ? -ix * 0.32 : 0;
-  const targetSway = Math.max(-0.65, Math.min(0.65, -yawDelta * 4.5 + strafePush));
-  phys.swayZ += (targetSway - phys.swayZ) * Math.min(1, dt * 9);
+  const turnSpeed = dt > 0.001 ? yawDelta / dt : 0;
+  const targetBank = (moving && G.atkAnim <= 0) ? Math.max(-0.24, Math.min(0.24, -turnSpeed * 0.038)) : 0;
+  phys.bank += (targetBank - phys.bank) * (1 - Math.exp(-10 * dt));
+
+  const targetRunBlend = (moving && G.atkAnim <= 0 && G.dashTimer <= 0) ? moveStrength : 0;
+  phys.runBlend += (targetRunBlend - phys.runBlend) * (1 - Math.exp(-11 * dt));
+
+  const targetFlow = G.dashTimer > 0 ? 1.55 : phys.runBlend;
+  phys.flowBack += (targetFlow - phys.flowBack) * (1 - Math.exp(-8.5 * dt));
+
+  const targetSway = Math.max(-0.7, Math.min(0.7, -yawDelta * 5.2));
+  phys.swayZ += (targetSway - phys.swayZ) * (1 - Math.exp(-9 * dt));
 
   // Aura & Buff Visuals
   const buffed = G.swordBuffTimer > 0;
@@ -809,68 +855,127 @@ function updatePlayer(dt) {
     G.pParts.orbRing2.rotation.y -= dt * 3.0;
   }
 
-  // Body & Limb Animation (with smooth OTS Strafe & Backstep support)
+  // ==================== FULL-BODY ARTICULATED ANIMATION ====================
   let legPhase = 0;
   if (G.atkAnim > 0) {
     G.atkAnim -= dt;
     const p = 1 - Math.max(0, G.atkAnim / (G.atkType === 3 ? 0.34 : 0.24));
+    G.pParts.body.position.y = -0.05;
+    G.pParts.body.rotation.z *= 0.8;
+    G.pParts.hips.position.x = 0;
+    G.pParts.hips.rotation.set(0.05, 0, 0);
+    G.pParts.legL.rotation.x = -0.28;
+    G.pParts.kneeL.rotation.x = 0.34;
+    G.pParts.legR.rotation.x = 0.24;
+    G.pParts.kneeR.rotation.x = 0.28;
+    G.pParts.head.rotation.set(-0.08, 0, 0);
+    G.pParts.elbowL.rotation.x = -0.75;
+    G.pParts.elbowR.rotation.x = -0.2;
     G.pParts.swordGroup.rotation.set(0, 0, 0);
-    G.pParts.body.position.y = 0;
 
     if (G.atkType === 1) {
-      G.pParts.upperBody.rotation.set(0.14, -0.52 + p * 1.1, 0);
+      G.pParts.upperBody.rotation.set(0.14, -0.58 + p * 1.2, 0);
       G.pParts.armR.rotation.set(-1.25, -1.05 + p * 2.25, -0.32);
-      G.pParts.armL.rotation.set(0.35, 0, 0.38);
+      G.pParts.armL.rotation.set(0.38, 0, 0.42);
     } else if (G.atkType === 2) {
-      G.pParts.upperBody.rotation.set(0.1, 0.55 - p * 1.1, 0);
+      G.pParts.upperBody.rotation.set(0.1, 0.58 - p * 1.2, 0);
       G.pParts.armR.rotation.set(-0.85 - p * 0.55, 1.05 - p * 2.25, -0.28);
-      G.pParts.armL.rotation.set(-0.28, 0, 0.36);
+      G.pParts.armL.rotation.set(-0.28, 0, 0.38);
     } else {
-      G.pParts.upperBody.rotation.set(-0.18 + p * 0.46, 0, 0);
+      G.pParts.upperBody.rotation.set(-0.22 + p * 0.54, 0, 0);
       G.pParts.armR.rotation.set(-2.5 + p * 2.9, 0.05, -0.15);
-      G.pParts.armL.rotation.set(-1.1 + p * 1.5, 0, 0.28);
+      G.pParts.armL.rotation.set(-1.1 + p * 1.5, 0, 0.3);
     }
   } else if (G.dashTimer > 0) {
-    G.pParts.body.position.y = 0.09;
-    G.pParts.upperBody.rotation.set(0.36, 0, 0);
-    G.pParts.armR.rotation.set(0.82, 0, -0.45);
-    G.pParts.swordGroup.rotation.set(1.52, -0.24, 0);
-    G.pParts.armL.rotation.set(0.75, 0, 0.42);
-  } else if (moving) {
-    const backstep = iy > 0.3;
-    G.runCycle += dt * (backstep ? -9.5 : 11.2);
-    legPhase = Math.sin(G.runCycle);
-    G.pParts.body.position.y = Math.abs(legPhase) * 0.08;
-    G.pParts.upperBody.rotation.set(
-      backstep ? -0.05 : 0.14,
-      -ix * 0.24 + legPhase * 0.06,
-      -ix * 0.08 + legPhase * 0.03
-    );
-    G.pParts.legL.rotation.x = legPhase * 0.68;
-    G.pParts.legR.rotation.x = -legPhase * 0.68;
-    G.pParts.armL.rotation.set(-legPhase * 0.58, 0, 0.24);
-    G.pParts.armR.rotation.set(0.55 + legPhase * 0.12, 0, -0.36);
-    G.pParts.swordGroup.rotation.set(1.48, -0.22, 0);
+    // Athletic Airborne Sprint-Dash Pose
+    G.pParts.body.position.y = 0.1;
+    G.pParts.body.rotation.z = phys.bank * 0.6;
+    G.pParts.hips.position.x = 0;
+    G.pParts.hips.rotation.set(0.12, 0, 0);
+    G.pParts.upperBody.rotation.set(0.42, 0, 0);
+    G.pParts.head.rotation.set(-0.34, 0, 0);
+    G.pParts.legL.rotation.x = -0.55; G.pParts.kneeL.rotation.x = 0.85;
+    G.pParts.legR.rotation.x = 0.68;  G.pParts.kneeR.rotation.x = 0.95;
+    G.pParts.armL.rotation.set(0.82, 0, 0.38); G.pParts.elbowL.rotation.x = -0.45;
+    G.pParts.armR.rotation.set(0.85, 0, -0.44); G.pParts.elbowR.rotation.x = -0.28;
+    G.pParts.swordGroup.rotation.set(1.95, -0.2, 0);
   } else {
-    G.runCycle += dt * 2.2;
-    const breath = Math.sin(G.runCycle);
-    G.pParts.body.position.y = breath * 0.02;
-    G.pParts.upperBody.rotation.set(0.02 + breath * 0.015, -0.12, 0);
-    G.pParts.legL.rotation.x *= 0.82;
-    G.pParts.legR.rotation.x *= 0.82;
-    G.pParts.armL.rotation.set(-0.08 + breath * 0.03, 0, 0.22);
-    G.pParts.armR.rotation.set(-0.18 + breath * 0.03, 0.08, -0.24);
-    G.pParts.swordGroup.rotation.set(-0.28, -0.18, 0);
+    // Smooth Continuous Blend between Breathing Idle (b=0) and Athletic Human Sprint (b=1)
+    const b = phys.runBlend;
+    const iB = 1 - b;
+    const breath = Math.sin(t * 2.3);
+
+    if (b > 0.02) {
+      G.runCycle += dt * (8.5 + b * 3.8);
+    }
+    legPhase = Math.sin(G.runCycle);
+    const lStride = calcLegStride(G.runCycle, b);
+    const rStride = calcLegStride(G.runCycle + Math.PI, b);
+
+    // 1. Vertical Stride Bounce & Curve Banking Lean
+    const runBob = (Math.abs(Math.sin(G.runCycle)) * 0.115 - 0.045) * b;
+    G.pParts.body.position.y = breath * 0.018 * iB + runBob;
+    G.pParts.body.rotation.z = phys.bank;
+
+    // 2. Pelvis / Hip Weight-Shift, Roll & Twist
+    G.pParts.hips.position.x = legPhase * 0.048 * b;
+    G.pParts.hips.rotation.set(
+      0.06 * b,
+      -legPhase * 0.18 * b,
+      legPhase * 0.07 * b
+    );
+
+    // 3. Upper Torso Forward Lean + Athletic Counter-Twist against Hips
+    G.pParts.upperBody.rotation.set(
+      (0.02 + breath * 0.015) * iB + (0.22 + Math.abs(legPhase) * 0.04) * b,
+      (-0.12) * iB + (legPhase * 0.28) * b,
+      phys.bank * 0.35 - legPhase * 0.045 * b
+    );
+
+    // 4. Head Stabilization (keeps eyes level toward horizon, counter-rotating chest twist)
+    G.pParts.head.rotation.set(
+      (-0.02 * breath) * iB - 0.19 * b,
+      0.08 * iB - (legPhase * 0.12) * b,
+      -phys.bank * 0.55
+    );
+
+    // 5. Legs & Real Bending Knees
+    G.pParts.legL.rotation.x = (-0.04) * iB + lStride.thighX;
+    G.pParts.kneeL.rotation.x = 0.06 * iB + lStride.kneeX;
+    G.pParts.legR.rotation.x = (0.04) * iB + rStride.thighX;
+    G.pParts.kneeR.rotation.x = 0.06 * iB + rStride.kneeX;
+
+    // 6. Left Arm & Pumping Bent Elbow (swings opposite to left leg)
+    const armLSwing = legPhase * 0.72;
+    G.pParts.armL.rotation.set(
+      (-0.06 + breath * 0.025) * iB + (0.08 + armLSwing) * b,
+      0,
+      0.16 * iB + 0.24 * b
+    );
+    G.pParts.elbowL.rotation.x = (-0.24) * iB + (-0.88 + Math.min(0, armLSwing) * 0.45) * b;
+
+    // 7. Right Weapon Arm & Elbow (fluid samurai carry, zero skirt clipping)
+    G.pParts.armR.rotation.set(
+      (-0.14 + breath * 0.025) * iB + (0.56 - legPhase * 0.16) * b,
+      0.08 * iB,
+      -0.22 * iB + -0.38 * b
+    );
+    G.pParts.elbowR.rotation.x = (-0.34) * iB + (-0.38 - Math.max(0, legPhase) * 0.16) * b;
+    G.pParts.swordGroup.rotation.set(
+      0.22 * iB + 2.02 * b,
+      -0.16 * iB - 0.18 * b,
+      0
+    );
   }
 
-  // Secondary Flowing Cloth & Hair Physics
+  // ==================== SECONDARY FLOWING CLOTH & HAIR PHYSICS ====================
   const wind = Math.sin(t * 2.4) * 0.05 + Math.cos(t * 1.5) * 0.03;
-  const runWave = phys.flowBack > 0.1 ? Math.sin(G.runCycle * 2) * 0.09 * phys.flowBack : 0;
+  const runWave = phys.flowBack > 0.1 ? Math.sin(G.runCycle * 2) * 0.095 * phys.flowBack : 0;
 
   G.pParts.ponyChain.forEach((joint, i) => {
     const wave = Math.sin(t * (3.2 + phys.flowBack * 6.5) - i * 0.85);
     if (i === 0) {
-      joint.rotation.x = 0.2 + phys.flowBack * 0.56 + runWave + wind * 0.6;
+      joint.rotation.x = 0.22 + phys.flowBack * 0.58 + runWave + wind * 0.6;
       joint.rotation.z = phys.swayZ * 0.55 + wave * (0.04 + phys.flowBack * 0.05);
     } else {
       joint.rotation.x = 0.06 + phys.flowBack * (0.14 - i * 0.02) + wave * (0.045 + phys.flowBack * 0.09);
@@ -882,14 +987,14 @@ function updatePlayer(dt) {
     const flutter = Math.sin(t * (3.5 + phys.flowBack * 7) + cfg.ang * 2) * (0.025 + phys.flowBack * 0.065);
     let lift = cfg.tilt;
     if (cfg.isBack) {
-      lift += phys.flowBack * 0.42 + Math.abs(legPhase) * 0.14 + flutter + wind;
-      pivot.rotation.z = phys.swayZ * 0.28;
+      lift += phys.flowBack * 0.44 + Math.abs(legPhase) * 0.16 * phys.runBlend + flutter + wind;
+      pivot.rotation.z = phys.swayZ * 0.3;
     } else if (cfg.isSide) {
       const sideKick = cfg.isSide > 0 ? Math.max(0, legPhase) : Math.max(0, -legPhase);
-      lift += phys.flowBack * 0.26 + sideKick * 0.18 + flutter;
-      pivot.rotation.z = phys.swayZ * 0.18;
+      lift += phys.flowBack * 0.26 + sideKick * 0.22 * phys.runBlend + flutter;
+      pivot.rotation.z = phys.swayZ * 0.22;
     } else if (cfg.isFront) {
-      lift += Math.abs(legPhase) * 0.22 + phys.flowBack * 0.12 + flutter * 0.5;
+      lift += Math.abs(legPhase) * 0.28 * phys.runBlend + phys.flowBack * 0.12 + flutter * 0.5;
     }
     pivot.rotation.x = -lift;
   });
@@ -908,7 +1013,7 @@ function updatePlayer(dt) {
   });
 
   G.pParts.sleeves.forEach((s, i) => {
-    s.rotation.x = phys.flowBack * 0.22 + Math.sin(t * 5 + i) * (0.04 + phys.flowBack * 0.06);
+    s.rotation.x = phys.flowBack * 0.24 + Math.sin(t * 5 + i) * (0.04 + phys.flowBack * 0.07);
   });
 
   // Update Locked Over-The-Shoulder Camera
