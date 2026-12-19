@@ -1,5 +1,32 @@
-// ==================== HUD, MODALS, MINIMAP & MAIN LOOP ====================
+// ==================== HUD, VECTOR ICONS, MODALS, MINIMAP & MAIN LOOP ====================
 let lastFrameTime = 0, fpsCount = 0, fpsTimer = 0, miniTimer = 0, toastTimer = null;
+
+// Clean White Vector SVG Icons (Genshin-inspired silhouette style)
+const ICONS = {
+  sound: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`,
+  mute:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>`,
+  lock:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>`,
+  orb:   `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 2L4.5 9.5 12 22l7.5-12.5L12 2zm0 3.4l4.2 4.1L12 17.6 7.8 9.5 12 5.4z"/></svg>`,
+  wave:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 16c2.5 0 4-2 6-2s3.5 2 6 2 4-2 6-2v2.5c-2.5 0-4 2-6 2s-3.5-2-6-2-4 2-6 2V16zm0-6c2.5 0 4-2 6-2s3.5 2 6 2 4-2 6-2v2.5c-2.5 0-4 2-6 2s-3.5-2-6-2-4 2-6 2V10z"/></svg>`,
+  bolt:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>`,
+  vortex:`<svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10h-2.5A7.5 7.5 0 1 1 12 4.5V2zm0 4a6 6 0 1 0 6 6h-2.5A3.5 3.5 0 1 1 12 8.5V6zm0 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>`,
+  wind:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 10h11a3 3 0 1 0-3-3h2a1 1 0 1 1 1 1H4v2zm0 4h14a3 3 0 1 1-3 3h2a1 1 0 1 0 1-1H4v-2zm0 4h8v-2H4v2z"/></svg>`,
+  fire:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M13.5 2s.8 3.2-1.5 5.5C9.8 9.7 8 11.2 8 14a4 4 0 0 0 8 0c0-1.5-.8-2.9-1.7-4 .3 1.5-.5 2.5-1.5 2.5-.9 0-1.5-.8-1.3-1.8.3-1.6 2-3.4 2-8.7zM12 22a7 7 0 0 1-7-7c0-3.9 3.1-6.5 5.2-9.2C11.4 4.2 12 2 12 2s4.5 3.3 6.2 7.5c.5 1.2.8 2.4.8 3.5a7 7 0 0 1-7 7z"/></svg>`,
+  dark:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>`,
+  dash:  `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M5 17l4.5-5L5 7h3.5l4.5 5-4.5 5H5zm6.5 0l4.5-5-4.5-5H15l4.5 5-4.5 5h-3.5z"/></svg>`
+};
+
+function getSkillVectorIcon(sk, mKey) {
+  if (sk.type === "buff" || sk.type === "strike") return ICONS.bolt;
+  if (sk.type === "aoe") return mKey === "fire" ? ICONS.fire : mKey === "dark" ? ICONS.dark : ICONS.vortex;
+  if (sk.type === "dash_aoe") return ICONS.dash;
+  if (sk.type === "multi") return ICONS.wind;
+  if (mKey === "fire") return ICONS.fire;
+  if (mKey === "wind") return ICONS.wind;
+  if (mKey === "lightning") return ICONS.bolt;
+  if (mKey === "dark") return ICONS.dark;
+  return ICONS.wave;
+}
 
 function showToast(msg) {
   const el = document.getElementById("toast");
@@ -35,7 +62,7 @@ function selectSlot(slot) {
 
 function toggleMute() {
   SFX.muted = !SFX.muted;
-  document.getElementById("btn-mute").textContent = SFX.muted ? "🔇" : "🔊";
+  document.getElementById("btn-mute").innerHTML = SFX.muted ? ICONS.mute : ICONS.sound;
 }
 
 function updateHUD() {
@@ -43,38 +70,38 @@ function updateHUD() {
   state.hp = Math.min(state.hp, maxHp);
   state.st = Math.min(state.st, maxSt);
 
-  document.getElementById("ui-lv").textContent = "LV " + state.lv;
+  document.getElementById("ui-lv").textContent = "Lv." + state.lv;
   document.getElementById("ui-gold").textContent = state.gold.toLocaleString();
   document.getElementById("ui-exp-fill").style.width = Math.min(100, (state.exp / getExpNeed()) * 100) + "%";
   document.getElementById("ui-zone").textContent = state.island === 1
     ? (G.player && G.player.position.x > 18 ? "ป่าฝึกหัด" : "หมู่บ้านปลอดภัย")
     : "ซากวิหารต้องสาป";
 
-  document.getElementById("ui-hp-txt").textContent = `${Math.ceil(state.hp)}/${maxHp}`;
+  document.getElementById("ui-hp-txt").textContent = `${Math.ceil(state.hp)} / ${maxHp}`;
   document.getElementById("hp-fill").style.width = (state.hp / maxHp) * 100 + "%";
-  document.getElementById("ui-st-txt").textContent = `${Math.ceil(state.st)}/${maxSt}`;
+  document.getElementById("ui-st-txt").textContent = `${Math.ceil(state.st)} / ${maxSt}`;
   document.getElementById("st-fill").style.width = (state.st / maxSt) * 100 + "%";
 
   const dot = document.getElementById("stat-dot");
-  dot.style.display = state.statPts > 0 ? "inline-block" : "none";
+  dot.style.display = state.statPts > 0 ? "flex" : "none";
   dot.textContent = state.statPts;
 
   const qBox = document.getElementById("quest-box");
   if (state.quest) {
     const q = QUESTS[state.quest.id];
     qBox.style.display = "block";
-    document.getElementById("quest-title").textContent = "📜 " + q.title;
-    document.getElementById("quest-prog").textContent = `คืบหน้า: ${state.quest.prog} / ${q.need}`;
+    document.getElementById("quest-title").textContent = "◆ " + q.title;
+    document.getElementById("quest-prog").textContent = `${state.quest.prog} / ${q.need}`;
   } else qBox.style.display = "none";
 
   document.getElementById("slot-sword").classList.toggle("active", state.slot === "sword");
   document.getElementById("slot-elem").classList.toggle("active", state.slot === "elem");
   if (state.element) {
-    document.getElementById("slot-elem-ico").textContent = ELEMENTS[state.element].ico;
+    document.getElementById("slot-elem-ico").innerHTML = ICONS[state.element] || ICONS.orb;
     document.getElementById("slot-elem-txt").textContent = ELEMENTS[state.element].name.replace("แก่นธาตุ", "");
   } else {
-    document.getElementById("slot-elem-ico").textContent = "🔮";
-    document.getElementById("slot-elem-txt").textContent = "ว่าง";
+    document.getElementById("slot-elem-ico").innerHTML = ICONS.orb;
+    document.getElementById("slot-elem-txt").textContent = "ธาตุ";
   }
 
   const mKey = state.slot === "elem" && state.element ? state.element : "sword";
@@ -88,7 +115,7 @@ function updateHUD() {
     const btn = document.getElementById("btn-s" + n);
     const locked = mObj.lv < sk.m;
     btn.classList.toggle("locked", locked);
-    document.getElementById(`s${n}-ico`).textContent = locked ? "🔒" : sk.ico;
+    document.getElementById(`s${n}-ico`).innerHTML = locked ? ICONS.lock : getSkillVectorIcon(sk, mKey);
     document.getElementById(`s${n}-lbl`).textContent = locked ? `M.${sk.m}` : sk.name;
   });
 }
@@ -99,12 +126,12 @@ function openModal(type) {
   document.getElementById("modal-bg").style.display = "flex";
 
   if (type === "stats") {
-    title.textContent = `📊 อัปสเตตัส (แต้มคงเหลือ: ${state.statPts})`;
+    title.textContent = `สเตตัสตัวละคร (แต้มคงเหลือ: ${state.statPts})`;
     const rows = [
-      { k:"st", n:"⚡ พลังกาย (Stamina)", d:`+10 ST สูงสุด (ตอนนี้: ${state.stats.st})` },
-      { k:"def", n:"🛡️ ป้องกัน (Defense)", d:`+20 HP สูงสุด (ตอนนี้: ${state.stats.def})` },
-      { k:"sword", n:"⚔️ วิชาดาบ (Sword)", d:`+3% ดาเมจดาบ (ตอนนี้: ${state.stats.sword})` },
-      { k:"elem", n:"🔮 แก่นธาตุ (Element)", d:`+3% ดาเมจธาตุ (ตอนนี้: ${state.stats.elem})` }
+      { k:"st", n:"พลังกาย (Stamina)", d:`+10 ST สูงสุด (ตอนนี้: ${state.stats.st})` },
+      { k:"def", n:"ป้องกัน (Defense)", d:`+20 HP สูงสุด (ตอนนี้: ${state.stats.def})` },
+      { k:"sword", n:"วิชาดาบ (Sword)", d:`+3% ดาเมจดาบ (ตอนนี้: ${state.stats.sword})` },
+      { k:"elem", n:"แก่นธาตุ (Element)", d:`+3% ดาเมจธาตุ (ตอนนี้: ${state.stats.elem})` }
     ];
     body.innerHTML = rows.map(r => `
       <div class="row-item">
@@ -115,7 +142,7 @@ function openModal(type) {
         </div>
       </div>`).join("") + `<div style="text-align:right;margin-top:10px;"><button class="act-sm red" onclick="resetSave()">รีเซ็ตข้อมูลเซฟ</button></div>`;
   } else if (type === "inv") {
-    title.textContent = "🎒 กระเป๋าและอุปกรณ์ 3D";
+    title.textContent = "กระเป๋าและอุปกรณ์ 3D";
     body.innerHTML = state.owned.map(id => {
       const it = ITEMS[id]; if (!it) return "";
       const eq = state.equip[it.slot] === id;
@@ -130,7 +157,7 @@ function openModal(type) {
     }).join("");
   } else if (type === "quest" || type === "quest2") {
     const isl = type === "quest" ? 1 : 2;
-    title.textContent = isl === 1 ? "❗ ผู้มอบภารกิจ (เกาะเริ่มต้น)" : "❗ ผู้เฝ้าวิหาร (เกาะที่ 2)";
+    title.textContent = isl === 1 ? "ผู้มอบภารกิจ (เกาะเริ่มต้น)" : "ผู้เฝ้าวิหาร (เกาะที่ 2)";
     body.innerHTML = Object.values(QUESTS).filter(q => q.island === isl).map(q => `
       <div class="row-item">
         <div>
@@ -140,7 +167,7 @@ function openModal(type) {
         <button class="act-sm gold" onclick="acceptQuest('${q.id}')">รับเควส</button>
       </div>`).join("");
   } else if (type === "shop") {
-    title.textContent = `🛡️ ร้านพ่อค้าอุปกรณ์ (🪙 ${state.gold})`;
+    title.textContent = `ร้านพ่อค้าอุปกรณ์ (${state.gold} Gold)`;
     body.innerHTML = Object.values(ITEMS).filter(i => i.price > 0).map(it => {
       const has = state.owned.includes(it.id);
       return `<div class="row-item">
@@ -155,7 +182,7 @@ function openModal(type) {
     const w = ITEMS[state.equip.weapon];
     const upg = state.upgrades[w.id] || 0;
     const cost = 150 + upg * 120;
-    title.textContent = `⚒️ ช่างตีเหล็ก (🪙 ${state.gold})`;
+    title.textContent = `ช่างตีเหล็ก (${state.gold} Gold)`;
     body.innerHTML = `
       <div class="row-item">
         <div>
@@ -165,28 +192,28 @@ function openModal(type) {
         <button class="act-sm gold" ${upg>=10||state.gold<cost?'disabled':''} onclick="upgradeWeapon()">${upg>=10?'MAX (+10)':`ตีบวก (${cost} G)`}</button>
       </div>`;
   } else if (type === "gacha") {
-    title.textContent = `🔮 แท่นสุ่มแก่นธาตุ (🪙 ${state.gold})`;
+    title.textContent = `แท่นสุ่มแก่นธาตุ (${state.gold} Gold)`;
     body.innerHTML = `
       <div style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">
         สุ่มรับพลังแก่นธาตุ 4 ธาตุ: <b class="r-rare">วายุ 50%</b> · <b class="r-epic">เพลิง 30%</b> · <b class="r-legendary">สายฟ้า 15%</b> · <b class="r-mythic">ความมืด 5%</b>
       </div>
-      <button class="act-sm gold" style="width:100%;padding:12px;font-size:14px;" ${state.gold<500?'disabled':''} onclick="rollGacha()">🎲 สุ่มแก่นธาตุ (500 Gold)</button>`;
+      <button class="act-sm gold" style="width:100%;padding:12px;font-size:14px;" ${state.gold<500?'disabled':''} onclick="rollGacha()">สุ่มแก่นธาตุ (500 Gold)</button>`;
   } else if (type === "settings") {
-    title.textContent = "⚙️ ตั้งค่าระบบ";
+    title.textContent = "ตั้งค่าระบบ";
     const fpsOpts = [30, 45, 60, 120];
     const qualOpts = [
       { id:"smooth", lbl:"ราบรื่น" }, { id:"med", lbl:"กลาง" },
       { id:"high", lbl:"สูง" }, { id:"vhigh", lbl:"สูงมาก" },
-      { id:"ultra", lbl:"สูงสุด 🔒 เร็วๆ นี้", soon:true }
+      { id:"ultra", lbl:"สูงสุด (เร็วๆ นี้)", soon:true }
     ];
     body.innerHTML = `
       <div class="set-grid">
         <div class="set-tabs">
-          <button class="set-tab active">🎨 กราฟิก</button>
-          <button class="set-tab locked" onclick="showToast('🔒 หมวดควบคุมยังไม่เปิดใช้งาน')">🔒 ควบคุม</button>
-          <button class="set-tab locked" onclick="showToast('🔒 หมวดเสียงยังไม่เปิดใช้งาน')">🔒 เสียง</button>
-          <button class="set-tab locked" onclick="showToast('🔒 หมวดหน้าจอยังไม่เปิดใช้งาน')">🔒 หน้าจอ</button>
-          <button class="set-tab locked" onclick="showToast('🔒 หมวดระบบยังไม่เปิดใช้งาน')">🔒 ระบบ</button>
+          <button class="set-tab active">กราฟิก</button>
+          <button class="set-tab locked" onclick="showToast('หมวดควบคุมยังไม่เปิดใช้งาน')">ควบคุม (ล็อค)</button>
+          <button class="set-tab locked" onclick="showToast('หมวดเสียงยังไม่เปิดใช้งาน')">เสียง (ล็อค)</button>
+          <button class="set-tab locked" onclick="showToast('หมวดหน้าจอยังไม่เปิดใช้งาน')">หน้าจอ (ล็อค)</button>
+          <button class="set-tab locked" onclick="showToast('หมวดระบบยังไม่เปิดใช้งาน')">ระบบ (ล็อค)</button>
         </div>
         <div class="set-body">
           <div>
@@ -224,7 +251,7 @@ window.equipItem = (id) => {
 };
 window.acceptQuest = (id) => {
   state.quest = { id, prog: 0 };
-  closeModal(); saveGame(); updateHUD(); showToast("📜 รับภารกิจเรียบร้อย!");
+  closeModal(); saveGame(); updateHUD(); showToast("รับภารกิจเรียบร้อย!");
 };
 window.buyItem = (id) => {
   const it = ITEMS[id];
@@ -239,7 +266,7 @@ window.upgradeWeapon = () => {
   if (upg >= 10 || state.gold < cost) return;
   state.gold -= cost; state.upgrades[w.id] = upg + 1;
   SFX.play("levelup"); refreshPlayerAppearance(); saveGame(); updateHUD(); openModal("smith");
-  showToast(`⚒️ ตีบวกสำเร็จ! ${w.name} +${upg + 1}`);
+  showToast(`ตีบวกสำเร็จ! ${w.name} +${upg + 1}`);
 };
 window.rollGacha = () => {
   if (state.gold < 500) return;
@@ -249,7 +276,7 @@ window.rollGacha = () => {
   if (r < 5) pick = "dark"; else if (r < 20) pick = "lightning"; else if (r < 50) pick = "fire";
   state.element = pick; state.slot = "elem";
   SFX.play("loot"); refreshPlayerAppearance(); saveGame(); updateHUD(); closeModal();
-  showToast(`✨ สุ่มได้ ${ELEMENTS[pick].ico} ${ELEMENTS[pick].name}!`);
+  showToast(`สุ่มได้ ${ELEMENTS[pick].name}!`);
 };
 window.setFPS = (f) => { state.settings.fpsCap = f; saveGame(); openModal("settings"); };
 window.setQuality = (q) => { state.settings.quality = q; applyGraphics(); saveGame(); openModal("settings"); };
@@ -259,7 +286,7 @@ window.doInteract = () => {
   if (G.activeInteract.type === "portal") {
     SFX.play("skill");
     buildIsland(G.activeInteract.destIsland);
-    showToast(G.activeInteract.destIsland === 2 ? "🌀 เข้าสู่ซากวิหารต้องสาป!" : "🏡 กลับสู่หมู่บ้านปลอดภัย");
+    showToast(G.activeInteract.destIsland === 2 ? "เข้าสู่ซากวิหารต้องสาป!" : "กลับสู่หมู่บ้านปลอดภัย");
   } else {
     openModal(G.activeInteract.id);
   }
@@ -276,29 +303,48 @@ function applyGraphics() {
 function drawMinimap() {
   const c = document.getElementById("minimap");
   const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, 78, 78);
-  const scale = 0.85, cx = 39, cy = 39;
+  ctx.clearRect(0, 0, 76, 76);
+  const scale = 0.85, cx = 38, cy = 38;
 
-  ctx.fillStyle = "#facc15";
+  // Subtle Square Grid
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, 0); ctx.lineTo(cx, 76);
+  ctx.moveTo(0, cy); ctx.lineTo(76, cy);
+  ctx.stroke();
+
+  // NPCs (Gold)
+  ctx.fillStyle = "#fde047";
   G.npcs.forEach(n => {
     const dx = (n.x - G.player.position.x) * scale, dz = (n.z - G.player.position.z) * scale;
-    if (dx * dx + dz * dz < 1300) { ctx.beginPath(); ctx.arc(cx + dx, cy + dz, 3, 0, 6.28); ctx.fill(); }
+    if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 2.5, cy + dz - 2.5, 5, 5);
   });
+  // Portals (Violet)
   ctx.fillStyle = "#c084fc";
   G.portals.forEach(p => {
     const dx = (p.x - G.player.position.x) * scale, dz = (p.z - G.player.position.z) * scale;
-    if (dx * dx + dz * dz < 1300) { ctx.beginPath(); ctx.arc(cx + dx, cy + dz, 3.5, 0, 6.28); ctx.fill(); }
+    if (Math.abs(dx) < 35 && Math.abs(dz) < 35) ctx.fillRect(cx + dx - 3, cy + dz - 3, 6, 6);
   });
+  // Enemies (Red / Boss Orange)
   G.enemies.forEach(e => {
     if (!e.alive || e.type === "dummy") return;
     const dx = (e.mesh.position.x - G.player.position.x) * scale, dz = (e.mesh.position.z - G.player.position.z) * scale;
-    if (dx * dx + dz * dz < 1300) {
-      ctx.fillStyle = e.isBoss ? "#f97316" : "#ef4444";
-      ctx.beginPath(); ctx.arc(cx + dx, cy + dz, e.isBoss ? 4 : 2.5, 0, 6.28); ctx.fill();
+    if (Math.abs(dx) < 35 && Math.abs(dz) < 35) {
+      ctx.fillStyle = e.isBoss ? "#fb923c" : "#f87171";
+      const s = e.isBoss ? 6 : 4;
+      ctx.fillRect(cx + dx - s / 2, cy + dz - s / 2, s, s);
     }
   });
-  ctx.fillStyle = "#38bdf8";
-  ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 6.28); ctx.fill();
+  // Player Center Arrow
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-G.player.rotation.y + Math.PI);
+  ctx.fillStyle = "#7dd3fc";
+  ctx.beginPath();
+  ctx.moveTo(0, -5); ctx.lineTo(4, 4); ctx.lineTo(0, 2); ctx.lineTo(-4, 4);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 
 function updateLabels() {
@@ -324,7 +370,7 @@ function updateLabels() {
 function startGame() {
   loadSave();
   const verEl = document.querySelector(".ver-tag");
-  if (verEl) verEl.textContent = GAME_VERSION;
+  if (verEl) verEl.textContent = "v0.5.5";
 
   G.scene = new THREE.Scene();
   G.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 160);
