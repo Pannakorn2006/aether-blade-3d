@@ -4,158 +4,183 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>STRIKE OPS 3D - Warzone Mobile FPS</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <title>MY RANGERS 2D</title>
+  <link rel="stylesheet" href="style.css?v=1" />
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
-  <div id="dmg-vignette"></div>
-  <div id="armor-vignette"></div>
-  <div id="ultra-flash"></div>
 
-  <!-- 360° Directional Damage Indicator Ring -->
-  <div id="dmg-indicators"></div>
+  <!-- ==================== 1. LOBBY SCREEN ==================== -->
+  <div id="screen-lobby" class="screen active">
+    <!-- Sky, Clouds & Grass Background -->
+    <div class="bg-sky">
+      <div class="cloud c1"></div>
+      <div class="cloud c2"></div>
+      <div class="cloud c3"></div>
+    </div>
+    <div class="bg-hill"></div>
 
-  <!-- Center Crosshair, Hitmarker & Warzone Armor Break Badge -->
-  <div id="crosshair">
-    <div class="ch-line ch-t"></div>
-    <div class="ch-line ch-b"></div>
-    <div class="ch-line ch-l"></div>
-    <div class="ch-line ch-r"></div>
-    <div class="ch-dot"></div>
-  </div>
-  <div id="hitmarker">
-    <div class="hm hm1"></div>
-    <div class="hm hm2"></div>
-    <div class="hm hm3"></div>
-    <div class="hm hm4"></div>
-  </div>
-  <div id="armor-badge"></div>
-
-  <!-- Warzone Supply Box Hold / Ground Loot Pickup Card -->
-  <div id="interact-wrap">
-    <button id="btn-interact" type="button">
-      <div id="interact-ico">📦</div>
-      <div class="interact-info">
-        <div class="interact-top">
-          <span id="interact-tag">ULTRA</span>
-          <span id="interact-action">กดค้างเปิดกล่อง</span>
+    <!-- Top Resource Bar -->
+    <div class="top-bar">
+      <div class="top-left">
+        <div class="lv-badge" onclick="openModal('mission')">
+          <div class="lv-lbl">LEVEL</div>
+          <div class="lv-num" id="ui-lv">3</div>
+          <div class="xp-track"><div id="ui-xp-bar"></div></div>
         </div>
-        <div id="interact-name">กล่องเสบียง ULTRA</div>
-        <div id="interact-sub">ปืนระดับสูง + เกราะ + กระสุน</div>
-      </div>
-      <div id="interact-prog-track"><div id="interact-prog-fill"></div></div>
-    </button>
-  </div>
-
-  <!-- Reload / Armor Plate Progress -->
-  <div id="reload-bar-wrap">
-    <div id="reload-txt">RELOADING...</div>
-    <div class="rl-track"><div id="rl-fill"></div></div>
-  </div>
-
-  <!-- Tactical HUD -->
-  <div id="hud">
-    <!-- Top Left: Tactical Radar -->
-    <div id="top-left">
-      <div class="radar-wrap">
-        <canvas id="radar" width="92" height="92"></canvas>
-        <div id="uav-tag">UAV ONLINE</div>
-      </div>
-    </div>
-
-    <!-- Top Center: Scoreboard & Killstreak -->
-    <div id="top-center">
-      <div class="score-bar">
-        <span class="sc-blue">YOU <span id="ui-kills">0</span></span>
-        <span class="sc-mid">GOAL 30</span>
-        <span class="sc-red">BOTS <span id="ui-deaths">0</span></span>
-      </div>
-      <div id="streak-banner">DOUBLE KILL!</div>
-    </div>
-
-    <!-- Top Right: Compact FPS, Inspect, Sensitivity, Mute & Killfeed -->
-    <div id="top-right">
-      <div class="util-row interactive">
-        <div class="chip-fps" id="ui-fps">60 FPS</div>
-        <button class="mini-btn" id="btn-inspect" onclick="startInspect()">🔍 ตรวจ</button>
-        <button class="mini-btn" id="btn-sens" onclick="cycleSens()">ไว: กลาง</button>
-        <button class="mini-btn" id="btn-mute" onclick="toggleMute()">🔊</button>
-      </div>
-      <div id="killfeed"></div>
-    </div>
-
-    <!-- Bottom Left: Left Fire, Armor Plate, UAV & Joystick -->
-    <div id="bottom-left">
-      <div class="left-actions interactive">
-        <button id="btn-fire-l">ยิง</button>
-        <button id="btn-plate" aria-label="ใส่เกราะ">
-          <svg viewBox="0 0 24 24"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 2.18l6 2.25v4.66c0 4.01-2.66 7.77-6 8.83-3.34-1.06-6-4.82-6-8.83V6.43l6-2.25z"/></svg>
-          <span>เกราะ</span>
-          <span id="plate-count">3</span>
-        </button>
-        <button id="btn-uav" onclick="activateUAV()">📡 เปิด UAV</button>
-      </div>
-      <div id="joy-zone" class="interactive">
-        <div id="sprint-ind">SPRINT</div>
-        <div id="joy-knob"></div>
-      </div>
-    </div>
-
-    <!-- Bottom Center: 3-Plate Armor Bar, HP Bar & Weapon Switcher -->
-    <div id="bottom-center">
-      <div class="armor-row">
-        <div class="armor-seg"><div class="armor-fill" id="armor-seg-0"></div></div>
-        <div class="armor-seg"><div class="armor-fill" id="armor-seg-1"></div></div>
-        <div class="armor-seg"><div class="armor-fill" id="armor-seg-2"></div></div>
-      </div>
-      <div class="hp-wrap"><div id="hp-fill"></div></div>
-      <div class="weapon-dock interactive">
-        <button class="w-card active" id="wcard-0" onclick="switchWeapon(0)">
-          <div class="w-name" id="wname-0">M4A1 RED DOT</div>
-          <div class="w-ammo" id="ammo-0">30 <span>/ 150</span></div>
-        </button>
-        <button class="w-card" id="wcard-1" onclick="switchWeapon(1)">
-          <div class="w-name" id="wname-1">M1911 PISTOL</div>
-          <div class="w-ammo" id="ammo-1">12 <span>/ 60</span></div>
+        <div class="avatar-box" id="ui-avatar" onclick="openModal('team')"></div>
+        <button class="icon-float" onclick="openModal('gift')">
+          <span class="ico">📢</span><span class="tag-txt">EVENT</span>
         </button>
       </div>
+
+      <div class="res-row">
+        <div class="res-pill" onclick="refillFeathers()">
+          <span class="r-ico">🪶</span>
+          <span id="ui-feather">15/5</span>
+          <span class="r-plus">+</span>
+        </div>
+        <div class="res-pill gem-pill" onclick="openModal('gacha')">
+          <span class="r-ico">💎</span>
+          <span id="ui-gem">60</span>
+          <span class="r-plus">+</span>
+          <span class="event-ribbon">💎 EVENT</span>
+        </div>
+        <div class="res-pill" onclick="openModal('upgrade')">
+          <span class="r-ico">🪙</span>
+          <span id="ui-coin">800</span>
+          <span class="r-plus">+</span>
+        </div>
+        <div class="res-pill" onclick="openModal('gift')">
+          <span class="r-ico f-badge">F</span>
+          <span id="ui-fp">0</span>
+          <span class="r-plus">+</span>
+        </div>
+      </div>
     </div>
 
-    <!-- Bottom Right: CoD Mobile Combat Buttons -->
-    <div id="bottom-right">
-      <button class="cod-btn" id="btn-slide" aria-label="สไลด์">
-        <svg viewBox="0 0 24 24"><path d="M13 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-2 4l-4 6h4l3-4 2 2-4 5h9v-2h-5l3-4-4-3h-4zM3 18h18v2H3v-2z"/></svg>
-        <span>สไลด์</span>
+    <!-- Side Floating Buttons -->
+    <div class="side-left">
+      <button class="side-btn" onclick="activateExpBoost()">
+        <span class="s-ico">🥫</span><span class="s-lbl">EXP</span>
       </button>
-      <button class="cod-btn" id="btn-jump" aria-label="กระโดด">
-        <svg viewBox="0 0 24 24"><path d="M12 4l-6 6h4v8h4v-8h4l-6-6z"/></svg>
-        <span>โดด</span>
+    </div>
+
+    <div class="side-right">
+      <button class="side-btn" onclick="openModal('mission')">
+        <span class="s-ico">📜</span><span class="s-lbl">QUEST</span>
       </button>
-      <button class="cod-btn" id="btn-ads" aria-label="เล็ง">
-        <svg viewBox="0 0 24 24"><path d="M11 2v3.07A7.002 7.002 0 0 0 5.07 11H2v2h3.07A7.002 7.002 0 0 0 11 18.93V22h2v-3.07A7.002 7.002 0 0 0 18.93 13H22v-2h-3.07A7.002 7.002 0 0 0 13 5.07V2h-2zm1 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
-        <span>เล็ง</span>
+      <button class="side-btn" onclick="openModal('treasure')">
+        <span class="s-ico">🧩</span><span class="s-lbl">PUZZLE</span>
       </button>
-      <button class="cod-btn" id="btn-reload" aria-label="รีโหลด">
-        <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+    </div>
+
+    <!-- Center Landmarks: Main Stage Monument & Floating Gacha Island -->
+    <div class="landmarks">
+      <button class="monument-btn" onclick="openModal('stages')">
+        <span class="ev-pill">EVENT</span>
+        <div class="monument-shield">
+          <div class="mon-star">★</div>
+          <div class="mon-title">MAIN<br>STAGE</div>
+        </div>
       </button>
-      <button class="cod-btn" id="btn-fire-r" aria-label="ยิง">
-        <svg viewBox="0 0 24 24"><path d="M12 2L9 9H2l5.5 4.2L5.5 21 12 16.5 18.5 21l-2-7.8L22 9h-7L12 2z"/></svg>
-        <span>ยิง</span>
+
+      <button class="gacha-island" onclick="openModal('gacha')">
+        <span class="ev-pill">EVENT</span>
+        <div class="gacha-statue">🗿💎</div>
+        <div class="gacha-txt">GACHA</div>
       </button>
+    </div>
+
+    <!-- 5 Metallic Pedestals -->
+    <div id="pedestal-row" class="pedestal-row"></div>
+
+    <!-- Bottom Navigation Dock -->
+    <div class="bottom-dock">
+      <button class="dock-btn" onclick="openModal('upgrade')">
+        <span class="new-badge">NEW</span>
+        <span class="d-ico">⬆️</span><span class="d-txt">UPGRADE</span>
+      </button>
+      <button class="dock-btn" onclick="openModal('team')">
+        <span class="new-badge">NEW</span>
+        <span class="d-ico">📘</span><span class="d-txt">COLLECT</span>
+      </button>
+      <button class="dock-btn" onclick="openModal('treasure')">
+        <span class="d-ico">🧰</span><span class="d-txt">TREASURE</span>
+      </button>
+      <button class="dock-btn" onclick="openModal('friends')">
+        <span class="d-ico">👥</span><span class="d-txt">FRIENDS</span>
+      </button>
+      <button class="dock-btn" onclick="openModal('mission')">
+        <span class="new-badge">NEW</span>
+        <span class="d-ico">🏆</span><span class="d-txt">MISSION</span>
+      </button>
+      <button class="dock-btn" onclick="openModal('gift')">
+        <span class="new-badge" id="gift-badge">NEW</span>
+        <span class="d-ico">🎁</span><span class="d-txt">GIFTBOX</span>
+      </button>
+      <button class="gear-btn" onclick="openModal('settings')">⚙️</button>
     </div>
   </div>
 
-  <!-- Respawn / Victory Screen -->
-  <div id="overlay-screen">
-    <h1 id="overlay-title">VICTORY</h1>
-    <p id="overlay-sub">KILLS: 30 | DEATHS: 2</p>
-    <button id="overlay-btn" onclick="restartMatch()">เล่นแมตช์ใหม่</button>
+  <!-- ==================== 2. BATTLE SCREEN ==================== -->
+  <div id="screen-battle" class="screen">
+    <canvas id="battle-canvas"></canvas>
+
+    <!-- Battle Top HUD -->
+    <div class="b-top">
+      <button class="b-mini" onclick="exitBattle()">⏸ ออก</button>
+      <div class="b-hp-box">
+        <span class="b-tag blue">MY TOWER</span>
+        <div class="b-hp-track"><div id="b-my-hp" class="b-hp-fill blue"></div></div>
+      </div>
+      <div class="b-stage-pill" id="b-stage-txt">STAGE 1</div>
+      <div class="b-hp-box">
+        <span class="b-tag red">ENEMY</span>
+        <div class="b-hp-track"><div id="b-en-hp" class="b-hp-fill red"></div></div>
+      </div>
+      <div class="b-right-ctrl">
+        <button class="b-mini" id="btn-auto" onclick="toggleAuto()">AUTO</button>
+        <button class="b-mini" id="btn-speed" onclick="toggleSpeed()">1x</button>
+      </div>
+    </div>
+
+    <!-- Battle Bottom Controls -->
+    <div class="b-bottom">
+      <button class="b-action-btn missile-btn" id="btn-missile" onclick="fireMissile()">
+        <span class="ba-ico">🚀</span>
+        <span class="ba-lbl" id="b-missile-cd">READY</span>
+      </button>
+
+      <div id="battle-slots" class="b-slots"></div>
+
+      <button class="b-action-btn min-btn" id="btn-min-up" onclick="upgradeBattleMineral()">
+        <div class="min-top">💎 <span id="b-min-txt">0/100</span></div>
+        <div class="min-bar"><div id="b-min-fill"></div></div>
+        <div class="min-sub">UP <span id="b-min-lv">Lv.1</span> (<span id="b-min-cost">60</span>)</div>
+      </button>
+    </div>
+
+    <!-- Victory / Defeat Overlay -->
+    <div id="battle-result" class="res-overlay">
+      <div class="res-card">
+        <h2 id="res-title">VICTORY!</h2>
+        <div id="res-rewards"></div>
+        <button class="btn-gold" onclick="exitBattle()">กลับหน้าหลัก</button>
+      </div>
+    </div>
   </div>
 
-  <script src="js/map.js?v=2"></script>
-  <script src="js/game.js?v=10"></script>
-  <script src="js/models.js?v=2"></script>
+  <!-- ==================== 3. SHARED MODAL ==================== -->
+  <div id="modal-bg" class="modal-bg" onclick="if(event.target===this)closeModal()">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modal-title">MENU</span>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="js/game.js?v=1"></script>
 </body>
 </html>
