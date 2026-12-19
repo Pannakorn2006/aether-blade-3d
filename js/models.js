@@ -1,8 +1,7 @@
-// ==================== REAL 3D WEAPON (.GLB) LOADER + LIVE TUNER ====================
+// ==================== REAL 3D WEAPON (.GLB) LOADER + UNLIMITED LIVE TUNER v2 ====================
 (function () {
   const STORAGE_KEY = "strike_ops_glb_cfg_v1";
 
-  // ค่าเริ่มต้นสำหรับแต่ละกระบอก (กดปุ่ม "คัดลอกค่า" ในเกมแล้วนำมาวางทับตรงนี้เพื่อล็อคถาวรได้)
   const DEFAULT_CFG = {
     m4:     { scale: 1.0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, hideArms: false },
     pistol: { scale: 1.0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, hideArms: false }
@@ -37,7 +36,6 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
   }
 
-  // โหลด Three.js GLTFLoader (เวอร์ชัน r128 ให้ตรงกับตัวเกม)
   function loadGLTFLoader(done) {
     if (THREE.GLTFLoader) { done(); return; }
     const cdns = [
@@ -61,7 +59,6 @@
     next();
   }
 
-  // สร้างแสงสะท้อนรอบทิศทาง (PMREM) เพื่อให้พื้นผิวโลหะของปืน .glb เงาสวย ไม่ดำมืด
   function setupPBRReflections() {
     try {
       if (!THREE.PMREMGenerator || !renderer || !scene) return;
@@ -141,7 +138,20 @@
       spec.url + "?v=" + Date.now(),
       gltf => {
         const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
+        model.updateMatrixWorld(true);
+
+        const box = new THREE.Box3();
+        model.traverse(n => {
+          if (n.isMesh && n.geometry) {
+            n.geometry.computeBoundingBox();
+            if (n.geometry.boundingBox) {
+              const mb = n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld);
+              box.union(mb);
+            }
+          }
+        });
+        if (box.isEmpty()) box.setFromObject(model);
+
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
         box.getSize(size);
@@ -150,7 +160,6 @@
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
         const normScale = spec.targetLen / maxDim;
 
-        // จัดกึ่งกลางและปรับสเกลตั้งต้นให้ขนาดเท่าปืนจริง
         const normWrap = new THREE.Group();
         model.position.set(-center.x, -center.y, -center.z);
         model.traverse(n => {
@@ -188,7 +197,6 @@
     );
   }
 
-  // ==================== UI ปุ่ม 🔧 และหน้าต่างจูนปืนสด ๆ บนหน้าจอ ====================
   let panelEl = null;
 
   function activeId() {
@@ -210,19 +218,20 @@
     style.textContent = `
       #glb-panel {
         display: none; position: fixed; top: 44px; right: 10px; z-index: 65;
-        width: 248px; max-height: calc(100vh - 58px); overflow-y: auto;
-        background: rgba(10, 15, 25, 0.90); border: 1.5px solid rgba(56, 189, 248, 0.55);
+        width: 256px; max-height: calc(100vh - 58px); overflow-y: auto;
+        background: rgba(10, 15, 25, 0.92); border: 1.5px solid rgba(56, 189, 248, 0.55);
         border-radius: 10px; padding: 10px; color: #f8fafc; font-size: 11px;
         backdrop-filter: blur(8px); pointer-events: auto; touch-action: pan-y;
         box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
       }
       #glb-panel .gp-head { display: flex; justify-content: space-between; align-items: center; font-weight: 900; margin-bottom: 6px; color: #38bdf8; }
-      #glb-panel .gp-stat { font-size: 10px; padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,0.08); margin-bottom: 8px; color: #cbd5e1; }
-      #glb-panel .gp-quick { display: flex; gap: 4px; margin-bottom: 8px; }
+      #glb-panel .gp-stat { font-size: 10px; padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,0.08); margin-bottom: 7px; color: #cbd5e1; }
+      #glb-panel .gp-quick { display: flex; gap: 4px; margin-bottom: 6px; }
       #glb-panel .gp-btn {
         flex: 1; padding: 5px 4px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.22);
         background: rgba(255,255,255,0.10); color: #fff; font-size: 10px; font-weight: 800; cursor: pointer;
       }
+      #glb-panel .gp-btn.hi { border-color: rgba(56,189,248,0.65); background: rgba(56,189,248,0.18); color: #7dd3fc; }
       #glb-panel .gp-btn:active { background: rgba(56, 189, 248, 0.45); }
       #glb-panel .gp-row { margin-bottom: 6px; }
       #glb-panel .gp-lbl { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 2px; }
@@ -241,6 +250,11 @@
       </div>
       <div class="gp-stat" id="gp-stat">กำลังเช็กไฟล์...</div>
       <div class="gp-quick">
+        <button class="gp-btn hi" id="gp-sc-half">ขนาด ÷2</button>
+        <button class="gp-btn hi" id="gp-sc-x2">ขนาด ×2</button>
+        <button class="gp-btn hi" id="gp-sc-x5">ขนาด ×5</button>
+      </div>
+      <div class="gp-quick">
         <button class="gp-btn" data-rot="ry">หมุน Y +90°</button>
         <button class="gp-btn" data-rot="rx">หมุน X +90°</button>
         <button class="gp-btn" data-rot="rz">หมุน Z +90°</button>
@@ -254,16 +268,15 @@
     `;
     document.body.appendChild(panelEl);
 
-    // กันไม่ให้การลากสไลเดอร์ไปหมุนกล้องเกม
     ["pointerdown", "touchstart", "mousedown"].forEach(ev => {
       panelEl.addEventListener(ev, e => e.stopPropagation());
     });
 
     const defs = [
-      { key: "scale", name: "ขนาด (Scale)", min: 0.2, max: 3.0, step: 0.05 },
-      { key: "x",     name: "ซ้าย - ขวา (X)", min: -0.4, max: 0.4, step: 0.01 },
-      { key: "y",     name: "ลง - ขึ้น (Y)",  min: -0.4, max: 0.4, step: 0.01 },
-      { key: "z",     name: "หน้า - หลัง (Z)", min: -0.5, max: 0.5, step: 0.01 },
+      { key: "scale", name: "ขนาด (Scale)", min: 0.1, max: 20.0, step: 0.1 },
+      { key: "x",     name: "ซ้าย - ขวา (X)", min: -0.8, max: 0.8, step: 0.01 },
+      { key: "y",     name: "ลง - ขึ้น (Y)",  min: -0.8, max: 0.8, step: 0.01 },
+      { key: "z",     name: "หน้า - หลัง (Z)", min: -0.8, max: 0.8, step: 0.01 },
       { key: "ry",    name: "หัน Y (องศา)",  min: -180, max: 180, step: 5 },
       { key: "rx",    name: "ก้ม-เงย X (องศา)", min: -180, max: 180, step: 5 },
       { key: "rz",    name: "เอียง Z (องศา)", min: -180, max: 180, step: 5 }
@@ -286,6 +299,18 @@
         saveCfg();
       });
     });
+
+    function multScale(factor) {
+      const id = activeId();
+      const next = Math.max(0.05, Math.min(500, +(cfg[id].scale * factor).toFixed(2)));
+      cfg[id].scale = next;
+      applyTransform(id);
+      saveCfg();
+      refreshTunerUI();
+    }
+    document.getElementById("gp-sc-half").onclick = () => multScale(0.5);
+    document.getElementById("gp-sc-x2").onclick   = () => multScale(2);
+    document.getElementById("gp-sc-x5").onclick   = () => multScale(5);
 
     panelEl.querySelectorAll("[data-rot]").forEach(b => {
       b.onclick = () => {
@@ -326,7 +351,6 @@
 
     document.getElementById("gp-close").onclick = () => togglePanel(false);
 
-    // อัปเดตหน้าต่างจูนอัตโนมัติเมื่อผู้เล่นกดสลับปืน
     const w0 = document.getElementById("wcard-0");
     const w1 = document.getElementById("wcard-1");
     if (w0) w0.addEventListener("click", () => setTimeout(refreshTunerUI, 220));
@@ -346,6 +370,14 @@
     const c = cfg[id];
     document.getElementById("gp-title").textContent = "🔧 จูนปืน: " + GLB_SPEC[id].label;
     document.getElementById("gp-stat").textContent = state[id].status;
+
+    const scInp = document.getElementById("gp-i-scale");
+    if (scInp) {
+      const dynMax = Math.max(20, Math.ceil(c.scale * 2));
+      scInp.max = dynMax;
+      scInp.step = dynMax > 50 ? 1 : 0.1;
+    }
+
     ["scale", "x", "y", "z", "rx", "ry", "rz"].forEach(k => {
       const inp = document.getElementById("gp-i-" + k);
       const val = document.getElementById("gp-v-" + k);
@@ -356,7 +388,6 @@
     if (chk) chk.checked = !!c.hideArms;
   }
 
-  // รอให้ Three.js และปืนเริ่มต้นใน game.js สร้างเสร็จก่อนแล้วค่อยเริ่มทำงาน
   let tries = 0;
   const waitReady = setInterval(() => {
     tries++;
