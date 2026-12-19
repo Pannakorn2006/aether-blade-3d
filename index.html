@@ -5,163 +5,123 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Aether Blade 3D</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <title>STRIKE OPS 3D - Mobile FPS</title>
+  <link rel="stylesheet" href="style.css?v=1" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
-  <div id="labels-layer"></div>
-  <div id="toast"></div>
+  <div id="dmg-vignette"></div>
 
-  <div id="err-banner">
-    <h2 style="margin:0 0 8px;color:#f87171;">ไม่สามารถโหลดเอนจิน 3D ได้</h2>
-    <p id="err-msg" style="margin:0;color:#cbd5e1;font-size:14px;">กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองรีเฟรชอีกครั้ง</p>
-    <button onclick="location.reload()">โหลดหน้าใหม่</button>
+  <!-- Center Crosshair & CoD Hitmarker -->
+  <div id="crosshair">
+    <div class="ch-line ch-t"></div>
+    <div class="ch-line ch-b"></div>
+    <div class="ch-line ch-l"></div>
+    <div class="ch-line ch-r"></div>
+    <div class="ch-dot"></div>
+  </div>
+  <div id="hitmarker">
+    <div class="hm hm1"></div>
+    <div class="hm hm2"></div>
+    <div class="hm hm3"></div>
+    <div class="hm hm4"></div>
   </div>
 
+  <!-- Reload Progress -->
+  <div id="reload-bar-wrap">
+    <div id="reload-txt">RELOADING...</div>
+    <div class="rl-track"><div id="rl-fill"></div></div>
+  </div>
+
+  <!-- Tactical HUD -->
   <div id="hud">
-    <!-- Top Left: Square Minimap + Status + Quest -->
+    <!-- Top Left: Tactical Radar -->
     <div id="top-left">
-      <div class="tl-row">
-        <div class="minimap-wrap">
-          <canvas id="minimap" width="76" height="76"></canvas>
-          <span class="map-n">N</span>
-          <span class="lv-badge" id="ui-lv">Lv.1</span>
-        </div>
-        <div class="status-info">
-          <div class="zone-name" id="ui-zone">หมู่บ้านปลอดภัย</div>
-          <div class="gold-row">
-            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 2L4 12l8 10 8-10L12 2zm0 3.6L16.8 12 12 18.4 7.2 12 12 5.6z"/></svg>
-            <span id="ui-gold">0</span>
-          </div>
-          <div class="exp-track"><div class="exp-fill" id="ui-exp-fill"></div></div>
-        </div>
-      </div>
-      <div id="quest-box">
-        <div id="quest-title">ภารกิจ</div>
-        <div id="quest-prog">0 / 5</div>
+      <div class="radar-wrap">
+        <canvas id="radar" width="92" height="92"></canvas>
+        <div id="uav-tag">UAV ONLINE</div>
       </div>
     </div>
 
-    <!-- Top Center: Boss HP Bar -->
+    <!-- Top Center: Scoreboard & Killstreak -->
     <div id="top-center">
-      <div id="boss-bar">
-        <div id="boss-name"><span id="boss-title">บอส</span><span id="boss-hp-txt">0/0</span></div>
-        <div class="boss-track"><div id="boss-fill"></div></div>
+      <div class="score-bar">
+        <span class="sc-blue">YOU <span id="ui-kills">0</span></span>
+        <span class="sc-mid">GOAL 30</span>
+        <span class="sc-red">BOTS <span id="ui-deaths">0</span></span>
       </div>
+      <div id="streak-banner">DOUBLE KILL!</div>
     </div>
 
-    <!-- Top Right: Minimal Square Vector Icons + FPS -->
+    <!-- Top Right: FPS, Sensitivity, Mute & Killfeed -->
     <div id="top-right">
       <div class="util-row interactive">
-        <!-- Stats / Character -->
-        <button class="sq-icon-btn" onclick="openModal('stats')" aria-label="สเตตัส">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>
-          <span class="badge-dot" id="stat-dot">0</span>
-        </button>
-        <!-- Backpack / Inventory -->
-        <button class="sq-icon-btn" onclick="openModal('inv')" aria-label="กระเป๋า">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M17 6h-1V5a4 4 0 0 0-8 0v1H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3zm-7-1a2 2 0 1 1 4 0v1h-4V5zm7 10h-3v2h-2v-2H7v-2h10v2z"/></svg>
-        </button>
-        <!-- Sound Toggle -->
-        <button class="sq-icon-btn" id="btn-mute" onclick="toggleMute()" aria-label="เสียง">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-        </button>
-        <!-- Settings -->
-        <button class="sq-icon-btn" onclick="openModal('settings')" aria-label="ตั้งค่า">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.54-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.4 1.04.72 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.12-.54 1.62-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
-        </button>
+        <div class="chip-fps" id="ui-fps">60 FPS</div>
+        <button class="mini-btn" id="btn-sens" onclick="cycleSens()">ความไว: กลาง</button>
+        <button class="mini-btn" id="btn-mute" onclick="toggleMute()">🔊</button>
       </div>
-      <div class="meta-row">
-        <div class="fps-chip" id="ui-fps">60 FPS</div>
-        <div class="ver-tag">v0.5.5</div>
-      </div>
+      <div id="killfeed"></div>
     </div>
 
-    <!-- Bottom Left: Square Joystick -->
+    <!-- Bottom Left: Left Fire, UAV Streak & Joystick -->
     <div id="bottom-left">
-      <div id="joy-zone" class="interactive"><div id="joy-knob"></div></div>
+      <div class="left-actions interactive">
+        <button id="btn-fire-l">ยิง</button>
+        <button id="btn-uav" onclick="activateUAV()">📡 เปิด UAV</button>
+      </div>
+      <div id="joy-zone" class="interactive">
+        <div id="sprint-ind">SPRINT</div>
+        <div id="joy-knob"></div>
+      </div>
     </div>
 
-    <!-- Bottom Center: Interact + Slim HP/ST + Square Weapon Slots -->
+    <!-- Bottom Center: HP Bar & Weapon Switcher -->
     <div id="bottom-center">
-      <button id="interact-btn" class="interactive" onclick="doInteract()">พูดคุย</button>
-
-      <div class="bars-stack">
-        <div class="slim-bar">
-          <div class="bar-fill" id="hp-fill"></div>
-          <span class="bar-val" id="ui-hp-txt">100 / 100</span>
-        </div>
-        <div class="slim-bar st-bar">
-          <div class="bar-fill" id="st-fill"></div>
-          <span class="bar-val" id="ui-st-txt">100 / 100</span>
-        </div>
-      </div>
-
-      <div class="hotbar-row interactive">
-        <button class="slot-btn active" id="slot-sword" onclick="selectSlot('sword')">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M20.5 3.5L19 2l-9.2 9.2-2.3-2.3-1.5 1.5 2.3 2.3-4.3 4.3V20h3l4.3-4.3 2.3 2.3 1.5-1.5-2.3-2.3L22 5l-1.5-1.5z"/></svg>
-          <span id="slot-sword-txt">ดาบ</span>
+      <div class="hp-wrap"><div id="hp-fill"></div></div>
+      <div class="weapon-dock interactive">
+        <button class="w-card active" id="wcard-0" onclick="switchWeapon(0)">
+          <div class="w-name">M4A1 RED DOT</div>
+          <div class="w-ammo" id="ammo-0">30 <span>/ 150</span></div>
         </button>
-        <button class="slot-btn" id="slot-elem" onclick="selectSlot('elem')">
-          <span id="slot-elem-ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 2L4.5 9.5 12 22l7.5-12.5L12 2zm0 3.4l4.2 4.1L12 17.6 7.8 9.5 12 5.4z"/></svg></span>
-          <span id="slot-elem-txt">ธาตุ</span>
+        <button class="w-card" id="wcard-1" onclick="switchWeapon(1)">
+          <div class="w-name">M1911 PISTOL</div>
+          <div class="w-ammo" id="ammo-1">12 <span>/ 60</span></div>
         </button>
-        <div class="mastery-chip">
-          <span id="ui-m-lbl">SWORD M.1</span>
-          <div class="m-track"><div id="m-fill"></div></div>
-        </div>
       </div>
     </div>
 
-    <!-- Bottom Right: Square Combat Cluster -->
+    <!-- Bottom Right: CoD Mobile Combat Buttons -->
     <div id="bottom-right">
-      <div class="skill-row interactive">
-        <button class="skill-btn s1" id="btn-s1" onclick="useSkill(1)">
-          <span class="s-ico" id="s1-ico"></span>
-          <span class="s-lbl" id="s1-lbl">คลื่นลม</span>
-          <div class="cd-mask" id="cd-s1"></div>
-        </button>
-        <button class="skill-btn s2" id="btn-s2" onclick="useSkill(2)">
-          <span class="s-ico" id="s2-ico"></span>
-          <span class="s-lbl" id="s2-lbl">ชาร์จดาบ</span>
-          <div class="cd-mask" id="cd-s2"></div>
-        </button>
-        <button class="skill-btn s3" id="btn-s3" onclick="useSkill(3)">
-          <span class="s-ico" id="s3-ico"></span>
-          <span class="s-lbl" id="s3-lbl">M.15</span>
-          <div class="cd-mask" id="cd-s3"></div>
-        </button>
-      </div>
-      <div class="act-row interactive">
-        <button class="dash-btn" onclick="doDash()" aria-label="พุ่งหลบ">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5.2 5.2 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7zM2 15h4v-1.8H2V15zm1 3.2h3.5v-1.8H3v1.8z"/></svg>
-          <span>หลบ</span>
-          <div class="cd-mask" id="cd-dash"></div>
-        </button>
-        <button class="atk-btn" onclick="doAttack()" aria-label="โจมตี">
-          <svg class="ui-svg" viewBox="0 0 24 24"><path d="M21 3l-2.5.4-9.8 9.8-2.2-2.2-1.6 1.6 2.2 2.2-3.6 3.6 1.9 1.9 3.6-3.6 2.2 2.2 1.6-1.6-2.2-2.2 9.8-9.8L21 3z"/></svg>
-        </button>
-      </div>
+      <button class="cod-btn" id="btn-slide" aria-label="สไลด์">
+        <svg viewBox="0 0 24 24"><path d="M13 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-2 4l-4 6h4l3-4 2 2-4 5h9v-2h-5l3-4-4-3h-4zM3 18h18v2H3v-2z"/></svg>
+        <span>สไลด์</span>
+      </button>
+      <button class="cod-btn" id="btn-jump" aria-label="กระโดด">
+        <svg viewBox="0 0 24 24"><path d="M12 4l-6 6h4v8h4v-8h4l-6-6z"/></svg>
+        <span>โดด</span>
+      </button>
+      <button class="cod-btn" id="btn-ads" aria-label="เล็ง">
+        <svg viewBox="0 0 24 24"><path d="M11 2v3.07A7.002 7.002 0 0 0 5.07 11H2v2h3.07A7.002 7.002 0 0 0 11 18.93V22h2v-3.07A7.002 7.002 0 0 0 18.93 13H22v-2h-3.07A7.002 7.002 0 0 0 13 5.07V2h-2zm1 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+        <span>เล็ง</span>
+      </button>
+      <button class="cod-btn" id="btn-reload" aria-label="รีโหลด">
+        <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      </button>
+      <button class="cod-btn" id="btn-fire-r" aria-label="ยิง">
+        <svg viewBox="0 0 24 24"><path d="M12 2L9 9H2l5.5 4.2L5.5 21 12 16.5 18.5 21l-2-7.8L22 9h-7L12 2z"/></svg>
+        <span>ยิง</span>
+      </button>
     </div>
   </div>
 
-  <!-- Universal Modal -->
-  <div id="modal-bg" class="modal-bg" onclick="if(event.target===this)closeModal()">
-    <div class="modal-card">
-      <div class="modal-hdr">
-        <h3 id="modal-title">เมนู</h3>
-        <button class="close-btn" onclick="closeModal()">✕</button>
-      </div>
-      <div id="modal-body"></div>
-    </div>
+  <!-- Respawn / Victory Screen -->
+  <div id="overlay-screen">
+    <h1 id="overlay-title">VICTORY</h1>
+    <p id="overlay-sub">KILLS: 30 | DEATHS: 2</p>
+    <button id="overlay-btn" onclick="restartMatch()">เล่นแมตช์ใหม่</button>
   </div>
 
-  <!-- Game Modules (?v=3 forces Safari to load fresh hero + UI) -->
-  <script src="js/data.js?v=3"></script> 
-  <script src="js/world.js?v=11"></script>
-  <script src="js/player.js?v=10"></script>
-  <script src="js/combat.js?v=3"></script>
-  <script src="js/main.js?v=11"></script>
+  <script src="js/map.js?v=1"></script>
+  <script src="js/game.js?v=1"></script>
 </body>
 </html>
