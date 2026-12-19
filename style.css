@@ -3,7 +3,8 @@
   --hud-border: rgba(255, 255, 255, 0.28);
   --accent: #facc15;
   --danger: #ef4444;
-  --tactical: #38bdf8;
+  --armor: #38bdf8;
+  --armor-glow: rgba(56, 189, 248, 0.7);
   --safe-t: env(safe-area-inset-top, 10px);
   --safe-l: env(safe-area-inset-left, 12px);
   --safe-r: env(safe-area-inset-right, 12px);
@@ -29,14 +30,45 @@ html, body {
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 .interactive { pointer-events: auto; }
 
-/* Damage & Low-HP Red Vignette */
+/* Damage (Red) & Armor Hit (Blue) Screen Vignettes */
 #dmg-vignette {
   position: fixed; inset: 0; pointer-events: none; z-index: 6;
   background: radial-gradient(ellipse at center, transparent 42%, rgba(220, 38, 38, 0.85) 100%);
   opacity: 0; transition: opacity 0.12s;
 }
+#armor-vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 7;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(56, 189, 248, 0.58) 100%);
+  opacity: 0; transition: opacity 0.1s;
+}
 
-/* ==================== CROSSHAIR & HITMARKER ==================== */
+/* ==================== 360° DIRECTIONAL DAMAGE INDICATOR ==================== */
+#dmg-indicators {
+  position: fixed; left: 50%; top: 50%;
+  width: 176px; height: 176px;
+  transform: translate(-50%, -50%);
+  pointer-events: none; z-index: 11;
+}
+.dmg-arc {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.dmg-arc::before {
+  content: "";
+  position: absolute; left: 50%; top: 0;
+  width: 54px; height: 14px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.98) 0%, rgba(239, 68, 68, 0.45) 55%, transparent 100%);
+  clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 50% 42%, 0% 100%);
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.95));
+}
+.dmg-arc.armor-hit::before {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.98) 0%, rgba(56, 189, 248, 0.45) 55%, transparent 100%);
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.95));
+}
+
+/* ==================== CROSSHAIR, HITMARKER & ARMOR BREAK ICON ==================== */
 #crosshair {
   position: fixed; left: 50%; top: 50%;
   width: 34px; height: 34px; transform: translate(-50%, -50%);
@@ -61,17 +93,40 @@ html, body {
   width: 26px; height: 26px; transform: translate(-50%, -50%) scale(0.8);
   pointer-events: none; z-index: 14; opacity: 0; transition: opacity 0.06s, transform 0.06s;
 }
-#hitmarker.show { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+#hitmarker.show { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
 #hitmarker .hm {
   position: absolute; width: 10px; height: 2px; background: #ffffff;
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
 }
-#hitmarker.kill .hm { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
-#hitmarker.head .hm { background: #facc15; box-shadow: 0 0 6px #facc15; }
+#hitmarker.armor .hm { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
+#hitmarker.kill .hm  { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+#hitmarker.head .hm  { background: #facc15; box-shadow: 0 0 6px #facc15; }
 .hm1 { left: 1px; top: 5px; transform: rotate(45deg); }
 .hm2 { right: 1px; top: 5px; transform: rotate(-45deg); }
 .hm3 { left: 1px; bottom: 5px; transform: rotate(-45deg); }
 .hm4 { right: 1px; bottom: 5px; transform: rotate(45deg); }
+
+/* Warzone Blue Armor Hit / Cracked Armor Break Icon */
+#armor-badge {
+  position: fixed; left: calc(50% + 26px); top: calc(50% + 14px);
+  width: 28px; height: 28px;
+  transform: translate(-50%, -50%) scale(0.7);
+  pointer-events: none; z-index: 15;
+  opacity: 0; transition: opacity 0.1s, transform 0.12s;
+}
+#armor-badge.show-hit {
+  opacity: 0.92; transform: translate(-50%, -50%) scale(1.0);
+}
+#armor-badge.show-break {
+  opacity: 1;
+  animation: shieldCrackPop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+@keyframes shieldCrackPop {
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.6) rotate(-8deg); }
+  25%  { opacity: 1; transform: translate(-50%, -50%) scale(1.42) rotate(5deg); }
+  55%  { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(-2deg); }
+  100% { opacity: 0; transform: translate(-50%, -44%) scale(1.32) rotate(4deg); }
+}
 
 /* ==================== TOP BAR: RADAR, SCOREBOARD, KILLFEED ==================== */
 #top-left {
@@ -138,20 +193,51 @@ html, body {
 .kf-row.enemy-kill { border-right-color: var(--danger); }
 @keyframes kfFade { 0%,75%{opacity:1;} 100%{opacity:0;} }
 
-/* ==================== BOTTOM LEFT: JOYSTICK + LEFT FIRE + UAV ==================== */
+/* ==================== BOTTOM LEFT: JOYSTICK + LEFT FIRE + ARMOR PLATE + UAV ==================== */
 #bottom-left {
   position: absolute; bottom: max(16px, var(--safe-b)); left: max(18px, var(--safe-l));
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
 }
-.left-actions { display: flex; gap: 10px; align-items: center; }
+.left-actions { display: flex; gap: 9px; align-items: center; }
 #btn-fire-l {
-  width: 58px; height: 58px; border-radius: 50%;
+  width: 56px; height: 56px; border-radius: 50%;
   background: rgba(239, 68, 68, 0.32); border: 2px solid rgba(254, 202, 202, 0.75);
   color: #fff; font-size: 11px; font-weight: 900; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   backdrop-filter: blur(4px);
 }
 #btn-fire-l:active { transform: scale(0.92); background: rgba(239, 68, 68, 0.65); }
+
+/* Warzone Armor Plate Button */
+#btn-plate {
+  position: relative;
+  width: 56px; height: 56px; border-radius: 12px;
+  background: rgba(14, 165, 233, 0.24);
+  border: 2px solid rgba(125, 211, 252, 0.75);
+  color: #e0f2fe; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font-size: 9.5px; font-weight: 900;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+#btn-plate svg { width: 20px; height: 20px; fill: #38bdf8; pointer-events: none; }
+#btn-plate:active { transform: scale(0.92); background: rgba(56, 189, 248, 0.45); }
+#btn-plate.needs-plate {
+  border-color: #38bdf8;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+}
+#btn-plate.plating {
+  background: rgba(56, 189, 248, 0.48);
+  border-color: #ffffff;
+}
+#btn-plate.empty { opacity: 0.42; border-color: rgba(255,255,255,0.22); box-shadow: none; }
+#plate-count {
+  position: absolute; top: -6px; right: -6px;
+  min-width: 20px; height: 20px; padding: 0 4px;
+  border-radius: 99px; background: #0284c7; border: 1.5px solid #e0f2fe;
+  color: #ffffff; font-size: 10px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
 
 #btn-uav {
   display: none; height: 42px; padding: 0 12px; border-radius: 8px;
@@ -179,13 +265,28 @@ html, body {
   font-size: 9px; font-weight: 900; color: var(--accent); opacity: 0; letter-spacing: 0.5px;
 }
 
-/* ==================== BOTTOM CENTER: HP + WEAPON CARDS + AMMO ==================== */
+/* ==================== BOTTOM CENTER: 3-PLATE ARMOR BAR + HP + WEAPONS ==================== */
 #bottom-center {
   position: absolute; bottom: max(12px, var(--safe-b)); left: 50%; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+.armor-row {
+  width: 196px; display: flex; gap: 4px;
+}
+.armor-seg {
+  flex: 1; height: 7px;
+  background: rgba(8, 16, 28, 0.68);
+  border: 1px solid rgba(125, 211, 252, 0.42);
+  border-radius: 3px; overflow: hidden;
+}
+.armor-fill {
+  height: 100%; width: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+  transition: width 0.09s;
 }
 .hp-wrap {
-  width: 196px; height: 10px; background: rgba(0, 0, 0, 0.58);
+  width: 196px; height: 9px; background: rgba(0, 0, 0, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; overflow: hidden;
 }
 #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e2e8f0, #ffffff); transition: width 0.1s; }
@@ -220,7 +321,6 @@ html, body {
 .cod-btn:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.25); }
 .cod-btn svg { width: 22px; height: 22px; fill: currentColor; pointer-events: none; }
 
-/* Big Right Fire Button (Hold + Drag to Aim) */
 #btn-fire-r {
   right: 8px; bottom: 12px; width: 78px; height: 78px;
   background: rgba(239, 68, 68, 0.34); border: 2px solid rgba(255, 255, 255, 0.72);
@@ -228,24 +328,22 @@ html, body {
 }
 #btn-fire-r.firing { background: rgba(239, 68, 68, 0.68); box-shadow: 0 0 18px rgba(239, 68, 68, 0.7); }
 
-/* ADS (Aim Down Sights) */
 #btn-ads { right: 98px; bottom: 72px; width: 54px; height: 54px; }
 #btn-ads.active { border-color: var(--accent); background: rgba(250, 204, 21, 0.35); color: var(--accent); }
 
-/* Reload */
 #btn-reload { right: 110px; bottom: 8px; width: 50px; height: 50px; }
-
-/* Jump & Slide/Crouch */
 #btn-jump { right: 14px; bottom: 106px; width: 50px; height: 50px; }
 #btn-slide { right: 72px; bottom: 132px; width: 48px; height: 48px; }
 
 #reload-bar-wrap {
   display: none; position: fixed; left: 50%; top: 58%; transform: translateX(-50%);
-  width: 110px; text-align: center; z-index: 15; pointer-events: none;
+  width: 124px; text-align: center; z-index: 15; pointer-events: none;
 }
-#reload-txt { font-size: 10px; font-weight: 900; color: var(--accent); margin-bottom: 3px; text-shadow: 0 1px 4px #000; }
-.rl-track { width: 100%; height: 4px; background: rgba(0,0,0,0.6); border-radius: 99px; overflow: hidden; }
+#reload-txt { font-size: 10px; font-weight: 900; color: var(--accent); margin-bottom: 3px; text-shadow: 0 1px 4px #000; letter-spacing: 0.5px; }
+.rl-track { width: 100%; height: 4px; background: rgba(0,0,0,0.65); border-radius: 99px; overflow: hidden; }
 #rl-fill { height: 100%; width: 0%; background: var(--accent); }
+#reload-bar-wrap.plating-mode #reload-txt { color: #38bdf8; }
+#reload-bar-wrap.plating-mode #rl-fill { background: #38bdf8; }
 
 /* Respawn / Victory Overlay */
 #overlay-screen {
@@ -262,12 +360,13 @@ html, body {
   color: #0b0f17; font-size: 15px; font-weight: 900; cursor: pointer;
 }
 
-/* Portrait / Small Screen Adjustment */
 @media (max-width: 640px) {
   .radar-wrap, #radar { width: 74px; height: 74px; }
   #joy-zone { width: 96px; height: 96px; }
   #joy-knob { width: 38px; height: 38px; }
+  #btn-fire-l, #btn-plate { width: 48px; height: 48px; font-size: 9px; }
   #bottom-center { bottom: max(144px, calc(var(--safe-b) + 134px)); }
+  .armor-row, .hp-wrap { width: 168px; }
   .w-card { min-width: 78px; padding: 4px 8px; }
   #bottom-right { width: 174px; height: 168px; }
   #btn-fire-r { width: 68px; height: 68px; }
