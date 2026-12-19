@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>STRIKE OPS 3D - Mobile FPS</title>
-  <link rel="stylesheet" href="style.css?v=1" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -53,10 +53,11 @@
       <div id="streak-banner">DOUBLE KILL!</div>
     </div>
 
-    <!-- Top Right: FPS, Sensitivity, Mute & Killfeed -->
+    <!-- Top Right: FPS, Inspect, Sensitivity, Mute & Killfeed -->
     <div id="top-right">
       <div class="util-row interactive">
         <div class="chip-fps" id="ui-fps">60 FPS</div>
+        <button class="mini-btn" id="btn-inspect" onclick="startInspect()">🔍 ตรวจปืน</button>
         <button class="mini-btn" id="btn-sens" onclick="cycleSens()">ความไว: กลาง</button>
         <button class="mini-btn" id="btn-mute" onclick="toggleMute()">🔊</button>
       </div>
@@ -122,6 +123,6 @@
   </div>
 
   <script src="js/map.js?v=2"></script>
-  <script src="js/game.js?v=6"></script>
+  <script src="js/game.js?v=7"></script>
 </body>
 </html>
