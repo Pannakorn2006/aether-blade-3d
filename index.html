@@ -8,6 +8,11 @@
 <link rel="manifest" href="manifest.json">
 </head>
 <body>
+    <script>
+window.onerror = (m, s, l) => document.body.insertAdjacentHTML('beforeend',
+  '<pre style="position:fixed;bottom:0;left:0;right:0;background:#000c;color:#ff8;padding:8px;font-size:12px;white-space:pre-wrap">' + m + ' @' + s + ':' + l + '</pre>');
+window.addEventListener('unhandledrejection', e => window.onerror(String(e.reason)));
+</script>
 <div id="hud">🪵 ไม้: <span id="wood">0</span></div>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
