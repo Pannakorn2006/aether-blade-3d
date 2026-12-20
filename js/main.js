@@ -1,8 +1,6 @@
-cat << 'EOF' > js/main.js
 (function () {
   'use strict';
 
-  // ---- Audio ----
   let audioCtx = null;
   let muted = false;
   function initAudio() {
@@ -26,7 +24,6 @@ cat << 'EOF' > js/main.js
     } catch (e) {}
   }
 
-  // ---- Scene & Renderer (Mobile-Optimized) ----
   const canvas = document.getElementById('webgl-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -43,7 +40,6 @@ cat << 'EOF' > js/main.js
   dirLight.position.set(10, 24, 12);
   scene.add(dirLight);
 
-  // ---- Floor Texture ----
   function makeFloorTex() {
     const c = document.createElement('canvas'); c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
@@ -58,7 +54,6 @@ cat << 'EOF' > js/main.js
     return t;
   }
 
-  // ---- Non-Blocky Sculpted Anime RPG Character ----
   function createHero() {
     const root = new THREE.Group();
     const body = new THREE.Group(); root.add(body);
@@ -70,7 +65,6 @@ cat << 'EOF' > js/main.js
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xd8b263, roughness: 0.3, metalness: 0.8 });
     const cyanMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.7 });
 
-    // Sculpted Torso (LatheGeometry)
     const torsoPts = [
       new THREE.Vector2(0.01, 0), new THREE.Vector2(0.16, 0.02),
       new THREE.Vector2(0.145, 0.15), new THREE.Vector2(0.195, 0.46), new THREE.Vector2(0.08, 0.57)
@@ -79,7 +73,6 @@ cat << 'EOF' > js/main.js
     torsoGeo.scale(1.08, 1, 0.72);
     const torso = new THREE.Mesh(torsoGeo, coatMat); torso.position.y = 0.88; body.add(torso);
 
-    // Flared Coat Tail
     const tailGeo = new THREE.LatheGeometry([
       new THREE.Vector2(0.24, 0), new THREE.Vector2(0.20, 0.16), new THREE.Vector2(0.16, 0.3)
     ], 20, Math.PI * 0.15, Math.PI * 1.7);
@@ -87,7 +80,6 @@ cat << 'EOF' > js/main.js
     const coatTail = new THREE.Mesh(tailGeo, coatMat); coatTail.position.y = 0.62; coatTail.rotation.y = Math.PI;
     body.add(coatTail);
 
-    // Gold shoulder chain & cyan arm ribbon
     const chain = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.18, 1.38, -0.08), new THREE.Vector3(0, 1.3, -0.14), new THREE.Vector3(0.18, 1.38, -0.07)
     ]), 12, 0.011, 6, false), goldMat);
@@ -98,14 +90,12 @@ cat << 'EOF' > js/main.js
     ]), 10, 0.02, 6, false), cyanMat);
     body.add(ribbon);
 
-    // Head & Hair + Articulated Braid
     const head = new THREE.Group(); head.position.y = 1.66; body.add(head);
     const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 16), skinMat);
     headMesh.scale.set(0.95, 1.04, 0.96); head.add(headMesh);
     const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.198, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat);
     hairCap.position.set(0, 0.02, 0.01); head.add(hairCap);
 
-    // Cyan hairpin feather
     const pin = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.14, 0.12, 0.08), new THREE.Vector3(0.19, 0.04, 0.02), new THREE.Vector3(0.17, -0.06, -0.03)
     ]), 8, 0.015, 6, false), cyanMat);
@@ -122,7 +112,6 @@ cat << 'EOF' > js/main.js
       seg.add(b); pNode.add(seg); braid.push(seg); pNode = seg;
     }
 
-    // Tapered Arms & Legs
     function mkArm(side) {
       const sh = new THREE.Group(); sh.position.set(side * 0.23, 1.36, 0);
       sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), coatMat));
@@ -144,7 +133,6 @@ cat << 'EOF' > js/main.js
     }
     const lArm = mkArm(-1), rArm = mkArm(1), lLeg = mkLeg(-1), rLeg = mkLeg(1);
 
-    // Crystal Blade
     const blade = new THREE.Mesh(new THREE.ConeGeometry(0.046, 1.05, 4), cyanMat);
     blade.scale.set(1, 1, 0.25); blade.position.set(0, -0.28, -0.45); blade.rotation.x = -Math.PI / 2;
     rArm.el.add(blade);
@@ -153,7 +141,6 @@ cat << 'EOF' > js/main.js
     return { root, body, braid, lArm, rArm, lLeg, rLeg, phase: 0 };
   }
 
-  // ---- Build World ----
   const colliders = [];
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(52, 66), new THREE.MeshStandardMaterial({ map: makeFloorTex(), roughness: 0.78 }));
   floor.rotation.x = -Math.PI / 2; floor.position.z = -9; scene.add(floor);
@@ -175,7 +162,6 @@ cat << 'EOF' > js/main.js
     });
   });
 
-  // Giant Cyan Crystal Lanterns
   [{ x: 4.5, z: -12 }, { x: -15, z: -8 }, { x: 15, z: -22 }].forEach(cs => {
     const crys = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 1), glowCyan);
     crys.scale.set(0.75, 1.65, 0.75); crys.position.set(cs.x, 2.0, cs.z); crys.rotation.z = -0.15; scene.add(crys);
@@ -183,11 +169,9 @@ cat << 'EOF' > js/main.js
     colliders.push({ x: cs.x, z: cs.z, r: 1.3 });
   });
 
-  // Surface Portal
   const portalRing = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 12, 32), glowCyan);
   portalRing.position.set(0, 3.2, -35); scene.add(portalRing);
 
-  // ---- Chests ----
   const chests = [];
   function addChest(x, z, name, gold) {
     const g = new THREE.Group();
@@ -205,7 +189,6 @@ cat << 'EOF' > js/main.js
   addChest(-13.5, -13, 'ดาบแสงดาว +2', 220);
   addChest(13.5, -18, 'แก่นอีเธอร์', 280);
 
-  // ---- Enemies ----
   const enemies = [];
   function addEnemy(name, x, z, isBoss) {
     const g = new THREE.Group(), s = isBoss ? 1.5 : 1.0;
@@ -223,7 +206,6 @@ cat << 'EOF' > js/main.js
   addEnemy('ผู้พิทักษ์คริสตัล Lv.12', -7, -21, false);
   addEnemy('อาร์คอนแห่งห้วงลึก [BOSS]', 0, -29, true);
 
-  // ---- Player & Quest State ----
   const hero = createHero();
   hero.root.position.set(-1.2, 0, 8.8); scene.add(hero.root);
   const player = {
@@ -234,7 +216,6 @@ cat << 'EOF' > js/main.js
   const quest = { chests: 0, cGoal: 2, kills: 0, kGoal: 3, portal: false };
   const projectiles = [], particles = [];
 
-  // ---- UI Helpers ----
   const overlay = document.getElementById('world-overlay');
   function toast(msg) {
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
@@ -264,7 +245,6 @@ cat << 'EOF' > js/main.js
     }
   }
 
-  // ---- Combat ----
   function hitEnemy(en, dmg, crit) {
     if (!en.alive) return;
     en.hp = Math.max(0, en.hp - dmg);
@@ -306,7 +286,6 @@ cat << 'EOF' > js/main.js
     }
   }
 
-  // ---- Multi-Touch Controls (Left Joystick + Right Camera Drag) ----
   let camYaw = 0, camPitch = 0.12;
   let joyId = null, camTouchId = null, lastCamX = 0, lastCamY = 0;
   const joyVec = { x: 0, y: 0 };
@@ -351,12 +330,10 @@ cat << 'EOF' > js/main.js
     joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
   }
 
-  // Desktop fallback keys
   const keys = {};
   window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
   window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-  // ---- Wire Action Buttons ----
   document.getElementById('btn-atk').addEventListener('click', attack);
   document.getElementById('btn-jump').addEventListener('click', () => {
     initAudio(); if (player.onGround) { player.vy = 7.8; player.onGround = false; }
@@ -401,7 +378,6 @@ cat << 'EOF' > js/main.js
   rotateHint.classList.add('show');
   document.getElementById('btn-dismiss-rotate').addEventListener('click', () => rotateHint.classList.remove('show'));
 
-  // ---- Interactables ----
   let nearAct = null;
   document.getElementById('interact-btn').addEventListener('click', () => {
     initAudio(); if (!nearAct) return;
@@ -417,7 +393,6 @@ cat << 'EOF' > js/main.js
     }
   });
 
-  // ---- Minimap & Nameplates ----
   const mmCtx = document.getElementById('minimap-canvas').getContext('2d');
   const npMap = new Map();
 
@@ -428,7 +403,6 @@ cat << 'EOF' > js/main.js
   }
   window.addEventListener('resize', resize);
 
-  // ---- Main Loop ----
   let lastT = performance.now();
   function loop(now) {
     requestAnimationFrame(loop);
@@ -480,7 +454,6 @@ cat << 'EOF' > js/main.js
       seg.rotation.x = moving ? 0.07 : 0.015;
     });
 
-    // Over-the-shoulder Camera (Character left-of-center)
     const dist = player.aim ? 2.45 : 3.45, rightOff = player.aim ? 0.76 : 0.62;
     const lx = player.x + Math.cos(camYaw) * rightOff, ly = player.y + 1.44, lz = player.z - Math.sin(camYaw) * rightOff;
     camera.position.lerp(new THREE.Vector3(
@@ -490,7 +463,6 @@ cat << 'EOF' > js/main.js
     ), Math.min(1, dt * 12));
     camera.lookAt(lx - Math.sin(camYaw) * 2.5, ly - Math.sin(camPitch) * 1.4, lz - Math.cos(camYaw) * 2.5);
 
-    // Chests & Portal
     portalRing.rotation.z = t * 0.9;
     nearAct = null;
     chests.forEach(ch => {
@@ -505,7 +477,6 @@ cat << 'EOF' > js/main.js
     if (nearAct) { document.getElementById('interact-label').textContent = nearAct.label; ib.style.display = 'flex'; }
     else ib.style.display = 'none';
 
-    // Enemies AI & Nameplates
     const pv = new THREE.Vector3();
     enemies.forEach((en, i) => {
       let el = npMap.get(i);
@@ -544,7 +515,6 @@ cat << 'EOF' > js/main.js
       }
     });
 
-    // Projectiles & Particles
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const pr = projectiles[i]; pr.life -= dt;
       pr.m.position.x += pr.vx * dt; pr.m.position.y += pr.vy * dt; pr.m.position.z += pr.vz * dt;
@@ -561,7 +531,6 @@ cat << 'EOF' > js/main.js
       if (pt.life <= 0) { scene.remove(pt.p); particles.splice(i, 1); }
     }
 
-    // Minimap
     mmCtx.clearRect(0, 0, 110, 110);
     const plot = (wx, wz, col, r) => {
       const dx = (wx - player.x) * 2.2, dz = (wz - player.z) * 2.2;
@@ -574,7 +543,6 @@ cat << 'EOF' > js/main.js
     mmCtx.save(); mmCtx.translate(55, 55); mmCtx.rotate(-camYaw);
     mmCtx.fillStyle = '#38bdf8'; mmCtx.beginPath(); mmCtx.moveTo(0, -6); mmCtx.lineTo(4.5, 4.5); mmCtx.lineTo(-4.5, 4.5); mmCtx.fill(); mmCtx.restore();
 
-    // Update HUD
     document.getElementById('hud-level').textContent = 'Lv.' + player.level;
     document.getElementById('hud-gold').textContent = '🪙 ' + player.gold;
     document.getElementById('hp-bar').style.width = (player.hp / player.maxHp * 100) + '%';
@@ -592,4 +560,3 @@ cat << 'EOF' > js/main.js
 
   window.onload = () => { resize(); renderQuest(); lastT = performance.now(); loop(lastT); };
 })();
-EOF
