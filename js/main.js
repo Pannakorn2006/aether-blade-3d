@@ -1,8 +1,7 @@
 (function () {
   'use strict';
 
-  // ปรับทิศหน้าตัวละคร .glb (ถ้าหันผิดฝั่งเปลี่ยน Math.PI เป็น 0)
-  const MODEL_URL = 'models/hero.glb';
+  const MODEL_URL = 'models/hero.glb?v=1';
   const MODEL_ROT_Y = Math.PI;
   const MODEL_TARGET_HEIGHT = 1.72;
 
@@ -21,6 +20,12 @@
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => {
     document.addEventListener(ev, e => e.preventDefault(), { passive: false });
   });
+
+  // สร้างหน้าจอโหลด % แทนหุ่นแท่งสีเทา
+  const loadOverlay = document.createElement('div');
+  loadOverlay.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(9,16,24,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#e2e8f0;font-family:system-ui,sans-serif;';
+  loadOverlay.innerHTML = '<div style="font-size:15px;font-weight:700;color:#7dd3fc;">กำลังโหลดตัวละคร 3D...</div><div id="load-pct" style="font-size:22px;font-weight:800;">0%</div><div style="width:180px;height:6px;background:rgba(255,255,255,0.15);border-radius:99px;overflow:hidden;"><div id="load-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#c084fc);transition:width 0.15s;"></div></div>';
+  document.body.appendChild(loadOverlay);
 
   // ---- Audio ----
   let audioCtx = null;
@@ -46,34 +51,23 @@
     } catch (e) {}
   }
 
-  // ---- Scene & Dimensional Lighting + Shadows ----
+  // ---- Scene & Lighting (Fast Mobile GPU) ----
   const canvas = document.getElementById('webgl-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = false;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c1b28);
   scene.fog = new THREE.FogExp2(0x0d1e2d, 0.019);
 
   const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 150);
-
-  // ลดแสงฟุ้งลงและเพิ่มแสงหลัก+เงา เพื่อให้ตัวละครมีมิติแสงเงาชัดเจน
   scene.add(new THREE.HemisphereLight(0x7cc8e8, 0x2c221d, 0.85));
   const dirLight = new THREE.DirectionalLight(0xeef6ff, 1.55);
   dirLight.position.set(10, 20, 12);
-  dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 512;
-  dirLight.shadow.mapSize.height = 512;
-  dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 65;
-  const sd = 24;
-  dirLight.shadow.camera.left = -sd; dirLight.shadow.camera.right = sd;
-  dirLight.shadow.camera.top = sd; dirLight.shadow.camera.bottom = -sd;
   scene.add(dirLight);
 
   function makeFloorTex() {
@@ -90,24 +84,14 @@
     return t;
   }
 
-  function createFallbackHero() {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.1, 16), new THREE.MeshStandardMaterial({ color: 0x1e2536 }));
-    body.position.y = 0.75; g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 14), new THREE.MeshStandardMaterial({ color: 0xf4cab0 }));
-    head.position.y = 1.52; g.add(head);
-    return g;
-  }
-
-  // ---- Hero Container + Contact Shadow + Rim Lights ----
+  // ---- Hero Container ----
   const heroRoot = new THREE.Group();
   heroRoot.position.set(-1.1, 0, 8.2);
   scene.add(heroRoot);
 
-  // เงาใต้เท้าให้ตัวละครดูยืนติดพื้นมีมิติ
   const shadowDisc = new THREE.Mesh(
     new THREE.CircleGeometry(0.42, 20),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 })
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.44 })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.02;
@@ -120,17 +104,13 @@
   rimCool.position.set(-1.1, 1.6, -0.8);
   heroRoot.add(rimCool);
 
-  const fallbackMesh = createFallbackHero();
-  heroRoot.add(fallbackMesh);
-
   let glbModel = null;
   let glbMixer = null;
   const glbActions = { idle: null, move: null, attack: null };
   let activeAction = null;
-
-  // เก็บกระดูกจริงของโมเดล .glb เพื่อขยับท่าเดิน/วิ่ง/โจมตีอัตโนมัติ
   let rigBones = null;
 
+  // รองรับทั้ง VRoid, Mixamo, Blender, Bip01 และชื่อกระดูกภาษาญี่ปุ่น (MMD)
   function findBones(model) {
     const allBones = [];
     model.traverse(o => {
@@ -139,7 +119,7 @@
         o.skeleton.bones.forEach(b => { if (!allBones.includes(b)) allBones.push(b); });
       }
     });
-    if (allBones.length === 0) return null;
+    if (allBones.length === 0) return { total: 0, count: 0, mapped: null, sample: [] };
 
     const pick = (patterns) => {
       for (const re of patterns) {
@@ -150,18 +130,18 @@
     };
 
     const raw = {
-      hips: pick([/hips/, /pelvis/, /root_bone/]),
-      spine: pick([/spine(?!1|2)/, /c_spine/]),
-      chest: pick([/chest/, /spine1/, /spine2/, /upperchest/]),
-      head: pick([/head(?!_end|top)/]),
-      lUpperArm: pick([/l_upperarm/, /leftupperarm/, /leftarm(?!_)/, /upper_arm\.l/, /arm_l/, /l_arm/]),
-      rUpperArm: pick([/r_upperarm/, /rightupperarm/, /rightarm(?!_)/, /upper_arm\.r/, /arm_r/, /r_arm/]),
-      lLowerArm: pick([/l_lowerarm/, /leftlowerarm/, /leftforearm/, /forearm\.l/, /lowerarm_l/]),
-      rLowerArm: pick([/r_lowerarm/, /rightlowerarm/, /rightforearm/, /forearm\.r/, /lowerarm_r/]),
-      lUpperLeg: pick([/l_upperleg/, /leftupperleg/, /leftupleg/, /thigh\.l/, /upleg_l/, /l_thigh/]),
-      rUpperLeg: pick([/r_upperleg/, /rightupperleg/, /rightupleg/, /thigh\.r/, /upleg_r/, /r_thigh/]),
-      lLowerLeg: pick([/l_lowerleg/, /leftlowerleg/, /leftleg(?!_)/, /shin\.l/, /calf\.l/, /leg_l/]),
-      rLowerLeg: pick([/r_lowerleg/, /rightlowerleg/, /rightleg(?!_)/, /shin\.r/, /calf\.r/, /leg_r/])
+      hips: pick([/hips/, /pelvis/, /センター/, /腰/, /root_bone/]),
+      spine: pick([/spine(?!1|2)/, /c_spine/, /上半身(?!2)/]),
+      chest: pick([/chest/, /spine1/, /spine2/, /upperchest/, /上半身2/]),
+      head: pick([/head(?!_end|top)/, /頭/]),
+      lUpperArm: pick([/l_upperarm/, /leftupperarm/, /leftarm(?!_)/, /upper_arm\.l/, /arm_l/, /l_arm/, /bip01_l_upperarm/, /左腕/]),
+      rUpperArm: pick([/r_upperarm/, /rightupperarm/, /rightarm(?!_)/, /upper_arm\.r/, /arm_r/, /r_arm/, /bip01_r_upperarm/, /右腕/]),
+      lLowerArm: pick([/l_lowerarm/, /leftlowerarm/, /leftforearm/, /forearm\.l/, /lowerarm_l/, /bip01_l_forearm/, /左ひじ/]),
+      rLowerArm: pick([/r_lowerarm/, /rightlowerarm/, /rightforearm/, /forearm\.r/, /lowerarm_r/, /bip01_r_forearm/, /右ひじ/]),
+      lUpperLeg: pick([/l_upperleg/, /leftupperleg/, /leftupleg/, /thigh\.l/, /upleg_l/, /l_thigh/, /bip01_l_thigh/, /左足(?!首|先)/]),
+      rUpperLeg: pick([/r_upperleg/, /rightupperleg/, /rightupleg/, /thigh\.r/, /upleg_r/, /r_thigh/, /bip01_r_thigh/, /右足(?!首|先)/]),
+      lLowerLeg: pick([/l_lowerleg/, /leftlowerleg/, /leftleg(?!_)/, /shin\.l/, /calf\.l/, /leg_l/, /bip01_l_calf/, /左ひざ/]),
+      rLowerLeg: pick([/r_lowerleg/, /rightlowerleg/, /rightleg(?!_)/, /shin\.r/, /calf\.r/, /leg_r/, /bip01_r_calf/, /右ひざ/])
     };
 
     const mapped = {};
@@ -169,12 +149,11 @@
     Object.keys(raw).forEach(k => {
       const b = raw[k];
       if (b) {
-        mapped[k] = { bone: b, rx: b.rotation.x, ry: b.rotation.y, rz: b.rotation.z, py: b.position.y };
+        mapped[k] = { bone: b, rx: b.rotation.x, ry: b.rotation.y, rz: b.rotation.z };
         count++;
       }
     });
 
-    // หาทิศทางการหุบแขนลงอัตโนมัติจากตำแหน่งกระดูกศอก
     mapped.lArmSign = -1;
     mapped.rArmSign = 1;
     if (mapped.lUpperArm && mapped.lLowerArm) {
@@ -184,7 +163,7 @@
       mapped.rArmSign = mapped.rLowerArm.bone.position.x <= 0 ? 1 : -1;
     }
 
-    return count >= 4 ? { mapped, count } : null;
+    return { total: allBones.length, count, mapped: count >= 2 ? mapped : null, sample: allBones.slice(0, 4).map(b => b.name) };
   }
 
   function switchAnim(nextAction, fadeSec) {
@@ -196,6 +175,7 @@
 
   function loadHeroGLB() {
     if (typeof THREE.GLTFLoader === 'undefined') {
+      loadOverlay.remove();
       toast('⚠️ ไม่พบ GLTFLoader ใน index.html', 6000);
       return;
     }
@@ -207,7 +187,7 @@
     }
 
     loader.load(
-      MODEL_URL + '?v=1' + Date.now(),
+      MODEL_URL,
       function (gltf) {
         const model = gltf.scene;
         model.updateMatrixWorld(true);
@@ -230,8 +210,6 @@
         model.traverse(obj => {
           if (obj.isMesh) {
             obj.frustumCulled = false;
-            obj.castShadow = true;
-            obj.receiveShadow = true;
             if (obj.material) {
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               mats.forEach(m => {
@@ -243,10 +221,10 @@
           }
         });
 
-        fallbackMesh.visible = false;
         glbModel = new THREE.Group();
         glbModel.add(model);
         heroRoot.add(glbModel);
+        loadOverlay.remove();
 
         if (gltf.animations && gltf.animations.length > 0) {
           glbMixer = new THREE.AnimationMixer(model);
@@ -262,26 +240,36 @@
             glbActions.attack.setLoop(THREE.LoopOnce);
           }
           switchAnim(glbActions.idle, 0.1);
-          toast(`✨ โหลดโมเดลสำเร็จ (${clips.length} ท่าทาง)`);
+          toast(`✨ โหลดสำเร็จ (${clips.length} ท่าทาง)`);
         } else {
-          const found = findBones(model);
-          if (found) {
-            rigBones = found.mapped;
-            toast(`✨ เชื่อมต่อกระดูกสำเร็จ (${found.count} ข้อต่อ)`);
+          const info = findBones(model);
+          if (info.mapped) {
+            rigBones = info.mapped;
+            toast(`✨ เชื่อมต่อกระดูกสำเร็จ (${info.count}/${info.total} ข้อต่อ)`, 4500);
+          } else if (info.total === 0) {
+            toast('ℹ️ ไฟล์นี้ไม่มีกระดูก (0 กระดูก) — ต้องใส่กระดูกที่ Mixamo ก่อน', 7000);
           } else {
-            toast('✨ โหลดโมเดลสำเร็จ!');
+            toast(`ℹ️ พบ ${info.total} กระดูก (${info.sample.join(', ')})`, 7000);
           }
         }
       },
-      undefined,
+      function (xhr) {
+        if (xhr.total > 0) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          const pEl = document.getElementById('load-pct');
+          const bEl = document.getElementById('load-bar');
+          if (pEl) pEl.textContent = pct + '%';
+          if (bEl) bEl.style.width = pct + '%';
+        }
+      },
       function (err) {
-        console.error('GLB Load Error:', err);
+        loadOverlay.remove();
         toast('❌ โหลด hero.glb ไม่ได้: ' + ((err && err.message) || err), 7000);
       }
     );
   }
 
-  // ---- Animate Real GLB Skeleton Bones (Idle / Walk / Run / Attack) ----
+  // ---- Animate Real GLB Skeleton Bones ----
   let walkBlend = 0;
   let animPhase = 0;
   function animateGLBBones(dt, t, spdRatio) {
@@ -292,7 +280,6 @@
     const s = Math.sin(animPhase);
     const c = Math.cos(animPhase);
 
-    // หุบแขนลงจากท่า A-Pose เป็นท่ายืนสบายๆ + แกว่งแขนตอนเดิน
     if (rigBones.lUpperArm) {
       const a = rigBones.lUpperArm;
       a.bone.rotation.z = a.rz + rigBones.lArmSign * (0.68 - b * 0.08);
@@ -309,30 +296,12 @@
         a.bone.rotation.x = a.rx + s * 0.55 * b - Math.sin(t * 2) * 0.03 * (1 - b);
       }
     }
-    if (rigBones.lLowerArm) {
-      const a = rigBones.lLowerArm;
-      a.bone.rotation.x = a.rx - (0.18 + Math.max(0, -s) * 0.45 * b);
-    }
-    if (rigBones.rLowerArm) {
-      const a = rigBones.rLowerArm;
-      a.bone.rotation.x = a.rx - (0.22 + Math.max(0, s) * 0.45 * b);
-    }
-
-    // ขาและเข่าก้าวเดิน-วิ่งจริง!
-    if (rigBones.lUpperLeg) {
-      rigBones.lUpperLeg.bone.rotation.x = rigBones.lUpperLeg.rx + s * 0.62 * b;
-    }
-    if (rigBones.rUpperLeg) {
-      rigBones.rUpperLeg.bone.rotation.x = rigBones.rUpperLeg.rx - s * 0.62 * b;
-    }
-    if (rigBones.lLowerLeg) {
-      rigBones.lLowerLeg.bone.rotation.x = rigBones.lLowerLeg.rx + Math.max(0, -c * 0.85 + 0.15) * b;
-    }
-    if (rigBones.rLowerLeg) {
-      rigBones.rLowerLeg.bone.rotation.x = rigBones.rLowerLeg.rx + Math.max(0, c * 0.85 + 0.15) * b;
-    }
-
-    // สะโพก ลำตัว หัว (หายใจ + โน้มตัว + บิดเอว)
+    if (rigBones.lLowerArm) rigBones.lLowerArm.bone.rotation.x = rigBones.lLowerArm.rx - (0.18 + Math.max(0, -s) * 0.45 * b);
+    if (rigBones.rLowerArm) rigBones.rLowerArm.bone.rotation.x = rigBones.rLowerArm.rx - (0.22 + Math.max(0, s) * 0.45 * b);
+    if (rigBones.lUpperLeg) rigBones.lUpperLeg.bone.rotation.x = rigBones.lUpperLeg.rx + s * 0.62 * b;
+    if (rigBones.rUpperLeg) rigBones.rUpperLeg.bone.rotation.x = rigBones.rUpperLeg.rx - s * 0.62 * b;
+    if (rigBones.lLowerLeg) rigBones.lLowerLeg.bone.rotation.x = rigBones.lLowerLeg.rx + Math.max(0, -c * 0.85 + 0.15) * b;
+    if (rigBones.rLowerLeg) rigBones.rLowerLeg.bone.rotation.x = rigBones.rLowerLeg.rx + Math.max(0, c * 0.85 + 0.15) * b;
     if (rigBones.hips) {
       rigBones.hips.bone.rotation.y = rigBones.hips.ry + s * 0.08 * b;
       rigBones.hips.bone.rotation.z = rigBones.hips.rz + s * 0.04 * b;
@@ -341,23 +310,15 @@
       rigBones.spine.bone.rotation.y = rigBones.spine.ry - s * 0.11 * b;
       rigBones.spine.bone.rotation.x = rigBones.spine.rx + 0.12 * b + Math.sin(t * 2.2) * 0.018;
     }
-    if (rigBones.chest) {
-      rigBones.chest.bone.rotation.x = rigBones.chest.rx + 0.05 * b + Math.sin(t * 2.2) * 0.015;
-    }
-    if (rigBones.head) {
-      rigBones.head.bone.rotation.y = rigBones.head.ry + Math.sin(t * 0.9) * 0.05 * (1 - b);
-    }
-
-    // จังหวะตัวเด้งเบาๆ ตามก้าวเท้า
-    if (glbModel) {
-      glbModel.position.y = Math.abs(s) * 0.055 * b;
-    }
+    if (rigBones.chest) rigBones.chest.bone.rotation.x = rigBones.chest.rx + 0.05 * b + Math.sin(t * 2.2) * 0.015;
+    if (rigBones.head) rigBones.head.bone.rotation.y = rigBones.head.ry + Math.sin(t * 0.9) * 0.05 * (1 - b);
+    if (glbModel) glbModel.position.y = Math.abs(s) * 0.055 * b;
   }
 
   // ---- Build World ----
   const colliders = [];
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(52, 66), new THREE.MeshStandardMaterial({ map: makeFloorTex(), roughness: 0.82 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.z = -9; floor.receiveShadow = true; scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.z = -9; scene.add(floor);
 
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x182330, roughness: 0.48, metalness: 0.58 });
   const glowCyan = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 1.5 });
@@ -366,7 +327,7 @@
   [10, 0, -10, -20, -30].forEach(pz => {
     [-11.5, 11.5].forEach(px => {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 11, 14), metalMat);
-      col.position.set(px, 5.5, pz); col.castShadow = true; col.receiveShadow = true; scene.add(col);
+      col.position.set(px, 5.5, pz); scene.add(col);
       colliders.push({ x: px, z: pz, r: 1.3 });
       if (Math.abs(pz) % 20 === 0) {
         const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), glowAmber);
@@ -386,15 +347,14 @@
   const portalRing = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 12, 32), glowCyan);
   portalRing.position.set(0, 3.2, -35); scene.add(portalRing);
 
-  // ---- Chests ----
   const chests = [];
   function addChest(x, z, name, gold) {
     const g = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b5344, roughness: 0.65 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.76), wood); base.position.y = 0.28; base.castShadow = true; g.add(base);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.76), wood); base.position.y = 0.28; g.add(base);
     const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.56, -0.38);
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.16, 14, 1, false, 0, Math.PI), wood);
-    lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.z = 0.38; lid.castShadow = true; lidPivot.add(lid); g.add(lidPivot);
+    lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.z = 0.38; lidPivot.add(lid); g.add(lidPivot);
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
     spark.position.y = 1.3; g.add(spark);
     g.position.set(x, 0, z); g.rotation.y = -0.32; scene.add(g);
@@ -404,7 +364,6 @@
   addChest(-13.5, -13, 'ดาบแสงดาว +2', 220);
   addChest(13.5, -18, 'แก่นอีเธอร์', 280);
 
-  // ---- Enemies ----
   const enemies = [];
   function addEnemy(name, x, z, isBoss) {
     const g = new THREE.Group(), s = isBoss ? 1.5 : 1.0;
@@ -422,7 +381,6 @@
   addEnemy('ผู้พิทักษ์คริสตัล Lv.12', -7, -21, false);
   addEnemy('อาร์คอนแห่งห้วงลึก [BOSS]', 0, -29, true);
 
-  // ---- Player State ----
   const player = {
     x: -1.1, y: 0, z: 8.2, vx: 0, vz: 0, vy: 0,
     onGround: true, facing: -0.18, curSpeed: 0, maxSpeed: 6.8,
@@ -484,7 +442,6 @@
     if (player.atkT > 0.12) return;
     player.atkT = 0.36; player.facing = camYaw;
     if (glbActions.attack) switchAnim(glbActions.attack, 0.08);
-
     if (player.aim) {
       beep(780, 0.14, 'sine', 0.07, 260);
       const dir = new THREE.Vector3(-Math.sin(camYaw), -Math.sin(camPitch) * 0.45, -Math.cos(camYaw)).normalize();
@@ -504,7 +461,6 @@
     }
   }
 
-  // ---- Multi-Touch Controls ----
   let camYaw = 0, camPitch = 0.03;
   let joyId = null, camTouchId = null, lastCamX = 0, lastCamY = 0;
   const joyVec = { x: 0, y: 0 };
@@ -624,7 +580,6 @@
   }
   window.addEventListener('resize', resize);
 
-  // ---- Main Loop ----
   let lastT = performance.now();
   let bobPhase = 0;
 
