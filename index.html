@@ -1,108 +1,17 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DEAD BY FOG — 3D Horror Survival</title>
-  <link rel="stylesheet" href="style.css?v=1" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lumberjack Survival</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
-  <div id="terror-vignette"></div>
-  <div id="blood-vignette"></div>
-
-  <div id="hud">
-    <div id="top-left">
-      <div class="obj-title">DEAD BY FOG — เอาชีวิตรอด</div>
-      <div id="obj-text">ซ่อมเครื่องปั่นไฟให้ครบ 3 เครื่อง</div>
-      <div id="gen-row">
-        <div class="gen-pip" id="pip-0"></div>
-        <div class="gen-pip" id="pip-1"></div>
-        <div class="gen-pip" id="pip-2"></div>
-        <span id="gen-count-label">0 / 3</span>
-      </div>
-    </div>
-
-    <div id="top-right">
-      <div class="hud-pill">🩸 <span id="bp-val">0</span> BP</div>
-      <button class="icon-btn" id="btn-mute" title="เปิด/ปิดเสียง">🔊</button>
-      <button class="icon-btn" id="btn-help" title="วิธีเล่น">?</button>
-    </div>
-
-    <div id="toast-box"></div>
-
-    <div id="status-card">
-      <div id="status-icon">♥</div>
-      <div>
-        <div id="status-name">ผู้รอดชีวิต (Survivor)</div>
-        <div id="status-state">สถานะ: ปกติ</div>
-      </div>
-    </div>
-
-    <div id="prompt-banner"></div>
-
-    <div id="progress-wrap">
-      <div id="progress-label"><span id="progress-title">กำลังซ่อมเครื่องปั่นไฟ...</span><span id="progress-pct">0%</span></div>
-      <div id="progress-track"><div id="progress-fill"></div></div>
-    </div>
-
-    <div id="skillcheck-wrap">
-      <canvas id="skillcheck-canvas" width="170" height="170"></canvas>
-      <div id="skillcheck-hint">แตะวงล้อ / กด SPACE!</div>
-    </div>
-
-    <div id="joy-zone"><div id="joy-knob"></div></div>
-
-    <div id="mobile-btns">
-      <button class="ctrl-btn" id="btn-crouch"><span class="ic">🧎</span><span>ย่อง (C)</span></button>
-      <button class="ctrl-btn" id="btn-sprint"><span class="ic">🏃</span><span>วิ่ง (Shift)</span></button>
-      <button class="ctrl-btn" id="btn-pallet"><span class="ic">🪵</span><span>พับไม้/ข้าม</span></button>
-      <button class="ctrl-btn" id="btn-action"><span class="ic">🔧</span><span>ซ่อม/เปิด</span></button>
-    </div>
-  </div>
-
-  <!-- Start Screen -->
-  <div class="overlay-screen" id="start-screen">
-    <div class="card">
-      <div class="game-logo">DEAD BY FOG</div>
-      <div class="game-sub">โปรโตไทป์เกมสยองขวัญเอาชีวิตรอดสไตล์ Dead by Daylight</div>
-      <div class="rules-list">
-        • <b>ซ่อมเครื่องปั่นไฟ 3 เครื่อง</b> (เสาสีส้มมีไฟกะพริบ) เพื่อจ่ายไฟให้ประตูทางออก<br>
-        • <b>Skill Check:</b> ระหว่างซ่อมจะมีเสียงเตือน <b>ติ๊ง!</b> ให้กด <b>Space</b> หรือแตะวงล้อให้ตรงแถบสีขาว/ทอง ถ้าพลาดเครื่องจะระเบิดเรียกฆาตกร!<br>
-        • <b>จู๊คฆาตกร:</b> ใช้ <b>ไม้พับ (Pallet)</b> พับใส่หน้าเพื่อสตั๊นฆาตกร หรือ <b>กระโดดข้ามหน้าต่าง</b><br>
-        • <b>หัวใจเต้น (Terror Radius):</b> ยิ่งฆาตกรใกล้ เสียงหัวใจจะเต้นเร็วและขอบจอแดงเข้มขึ้น<br>
-        • <b>การควบคุม:</b> จอยซ้าย/WASD เดิน • ลากจอขวาหมุนกล้อง • ปุ่มขวา/E ซ่อม • Space พับไม้/ข้าม/สกิลเช็ก
-      </div>
-      <button class="primary-btn" id="btn-start">เข้าสู่สายหมอก (เริ่มเกม)</button>
-    </div>
-  </div>
-
-  <!-- Help Modal -->
-  <div class="overlay-screen" id="help-modal">
-    <div class="card">
-      <div class="game-logo" style="font-size:20px;">วิธีควบคุม & ระบบเกม</div>
-      <div class="rules-list">
-        • <b>เดิน:</b> จอยซ้าย หรือปุ่ม W A S D<br>
-        • <b>หมุนกล้อง:</b> ลากนิ้วพื้นที่ว่าง หรือลากเมาส์<br>
-        • <b>วิ่ง (Sprint):</b> กดปุ่มวิ่ง หรือ Shift (ทิ้งรอยเท้าสีแดง <b>Scratch Marks</b>)<br>
-        • <b>ย่อง (Crouch):</b> กดปุ่มย่อง หรือ C (ซ่อนตัวเงียบๆ)<br>
-        • <b>ซ่อมเครื่อง / เปิดประตู:</b> กดค้างปุ่ม <b>ซ่อม/เปิด</b> หรือกดค้าง <b>E</b><br>
-        • <b>พับไม้ / ข้ามหน้าต่าง / Skill Check:</b> กดปุ่ม <b>พับไม้/ข้าม</b>, แตะวงล้อ, หรือกด <b>Space</b>
-      </div>
-      <button class="primary-btn" id="btn-close-help">กลับเข้าเกม</button>
-    </div>
-  </div>
-
-  <!-- End Screen -->
-  <div class="overlay-screen" id="end-screen">
-    <div class="card">
-      <div id="end-title">หลบหนีสำเร็จ!</div>
-      <div id="end-stats"></div>
-      <button class="primary-btn" id="btn-restart">เล่นใหม่อีกรอบ</button>
-    </div>
-  </div>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="js/main.js?v=1"></script>
+<div id="hud">🪵 ไม้: <span id="wood">0</span></div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
