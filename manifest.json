@@ -1,11 +1,1 @@
-cat << 'EOF' > manifest.json
-{
-  "name": "Aether Abyss Mobile",
-  "short_name": "AetherAbyss",
-  "start_url": "./index.html",
-  "display": "fullscreen",
-  "orientation": "landscape",
-  "background_color": "#091018",
-  "theme_color": "#091018"
-}
-EOF
+{"name":"Lumberjack Survival","short_name":"Lumberjack","start_url":"index.html","display":"fullscreen","background_color":"#87ceeb","theme_color":"#1f5a2a"}
