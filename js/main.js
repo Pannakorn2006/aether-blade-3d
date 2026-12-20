@@ -1,6 +1,22 @@
 (function () {
   'use strict';
 
+  // กันหน้าจอซูมบน iOS Safari (Double-tap & Pinch Zoom) แต่ยังกดปุ่มรัวๆ ได้ปกติ
+  let lastTapTime = 0;
+  document.addEventListener('touchend', function (e) {
+    const now = Date.now();
+    if (now - lastTapTime <= 320) {
+      e.preventDefault();
+      const btn = e.target.closest('button');
+      if (btn) btn.click();
+    }
+    lastTapTime = now;
+  }, { passive: false });
+
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => {
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  });
+
   let audioCtx = null;
   let muted = false;
   function initAudio() {
@@ -559,19 +575,4 @@
   }
 
   window.onload = () => { resize(); renderQuest(); lastT = performance.now(); loop(lastT); };
-// กันหน้าจอซูมบน iOS Safari แต่ยังกดปุ่มโจมตีรัวๆ ได้ปกติ
-let lastTapTime = 0;
-document.addEventListener('touchend', function (e) {
-  const now = Date.now();
-  if (now - lastTapTime <= 320) {
-    e.preventDefault();
-    const btn = e.target.closest('button');
-    if (btn) btn.click();
-  }
-  lastTapTime = now;
-}, { passive: false });
-
-['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => {
-  document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-});
 })();
