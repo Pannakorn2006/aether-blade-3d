@@ -21,7 +21,7 @@
     document.addEventListener(ev, e => e.preventDefault(), { passive: false });
   });
 
-  // สร้างหน้าจอโหลด % แทนหุ่นแท่งสีเทา
+  // หน้าจอโหลด %
   const loadOverlay = document.createElement('div');
   loadOverlay.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(9,16,24,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#e2e8f0;font-family:system-ui,sans-serif;';
   loadOverlay.innerHTML = '<div style="font-size:15px;font-weight:700;color:#7dd3fc;">กำลังโหลดตัวละคร 3D...</div><div id="load-pct" style="font-size:22px;font-weight:800;">0%</div><div style="width:180px;height:6px;background:rgba(255,255,255,0.15);border-radius:99px;overflow:hidden;"><div id="load-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#c084fc);transition:width 0.15s;"></div></div>';
@@ -51,7 +51,7 @@
     } catch (e) {}
   }
 
-  // ---- Scene & Lighting (Fast Mobile GPU) ----
+  // ---- Scene & Lighting ----
   const canvas = document.getElementById('webgl-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -110,8 +110,9 @@
   let activeAction = null;
   let rigBones = null;
 
-  // รองรับทั้ง VRoid, Mixamo, Blender, Bip01 และชื่อกระดูกภาษาญี่ปุ่น (MMD)
+  // ระบบจับกระดูก 2 ชั้น: จับจากชื่อ + สแกนจากตำแหน่ง 3D อัตโนมัติ!
   function findBones(model) {
+    model.updateMatrixWorld(true);
     const allBones = [];
     model.traverse(o => {
       if (o.isBone) allBones.push(o);
@@ -119,30 +120,61 @@
         o.skeleton.bones.forEach(b => { if (!allBones.includes(b)) allBones.push(b); });
       }
     });
-    if (allBones.length === 0) return { total: 0, count: 0, mapped: null, sample: [] };
+    if (allBones.length === 0) return { total: 0, count: 0, mapped: null };
 
-    const pick = (patterns) => {
-      for (const re of patterns) {
-        const found = allBones.find(b => re.test(b.name.toLowerCase()));
-        if (found) return found;
-      }
-      return null;
-    };
+    const isL = (n) => /(?:^|[\s._:-])(l|left)(?:$|[\s._:-])|left|左/i.test(n);
+    const isR = (n) => /(?:^|[\s._:-])(r|right)(?:$|[\s._:-])|right|右/i.test(n);
+    const pick = (fn) => allBones.find(b => fn(b.name.toLowerCase())) || null;
 
     const raw = {
-      hips: pick([/hips/, /pelvis/, /センター/, /腰/, /root_bone/]),
-      spine: pick([/spine(?!1|2)/, /c_spine/, /上半身(?!2)/]),
-      chest: pick([/chest/, /spine1/, /spine2/, /upperchest/, /上半身2/]),
-      head: pick([/head(?!_end|top)/, /頭/]),
-      lUpperArm: pick([/l_upperarm/, /leftupperarm/, /leftarm(?!_)/, /upper_arm\.l/, /arm_l/, /l_arm/, /bip01_l_upperarm/, /左腕/]),
-      rUpperArm: pick([/r_upperarm/, /rightupperarm/, /rightarm(?!_)/, /upper_arm\.r/, /arm_r/, /r_arm/, /bip01_r_upperarm/, /右腕/]),
-      lLowerArm: pick([/l_lowerarm/, /leftlowerarm/, /leftforearm/, /forearm\.l/, /lowerarm_l/, /bip01_l_forearm/, /左ひじ/]),
-      rLowerArm: pick([/r_lowerarm/, /rightlowerarm/, /rightforearm/, /forearm\.r/, /lowerarm_r/, /bip01_r_forearm/, /右ひじ/]),
-      lUpperLeg: pick([/l_upperleg/, /leftupperleg/, /leftupleg/, /thigh\.l/, /upleg_l/, /l_thigh/, /bip01_l_thigh/, /左足(?!首|先)/]),
-      rUpperLeg: pick([/r_upperleg/, /rightupperleg/, /rightupleg/, /thigh\.r/, /upleg_r/, /r_thigh/, /bip01_r_thigh/, /右足(?!首|先)/]),
-      lLowerLeg: pick([/l_lowerleg/, /leftlowerleg/, /leftleg(?!_)/, /shin\.l/, /calf\.l/, /leg_l/, /bip01_l_calf/, /左ひざ/]),
-      rLowerLeg: pick([/r_lowerleg/, /rightlowerleg/, /rightleg(?!_)/, /shin\.r/, /calf\.r/, /leg_r/, /bip01_r_calf/, /右ひざ/])
+      hips: pick(n => /hips|pelvis|センター|腰/.test(n)),
+      spine: pick(n => /spine(?!1|2)|上半身(?!2)/.test(n)),
+      chest: pick(n => /chest|spine1|spine2|上半身2/.test(n)),
+      head: pick(n => /head(?!_end|top)|頭/.test(n)),
+      lUpperArm: pick(n => isL(n) && (/upper.?arm|up.?arm|(?<!fore|lower)arm(?!.*fore|.*lower|.*hand)|腕/.test(n))),
+      rUpperArm: pick(n => isR(n) && (/upper.?arm|up.?arm|(?<!fore|lower)arm(?!.*fore|.*lower|.*hand)|腕/.test(n))),
+      lLowerArm: pick(n => isL(n) && (/lower.?arm|fore.?arm|elbow|ひじ/.test(n))),
+      rLowerArm: pick(n => isR(n) && (/lower.?arm|fore.?arm|elbow|ひじ/.test(n))),
+      lUpperLeg: pick(n => isL(n) && (/upper.?leg|up.?leg|thigh|(?<!lower)leg(?!.*lower|.*foot)|足(?!首|先)/.test(n))),
+      rUpperLeg: pick(n => isR(n) && (/upper.?leg|up.?leg|thigh|(?<!lower)leg(?!.*lower|.*foot)|足(?!首|先)/.test(n))),
+      lLowerLeg: pick(n => isL(n) && (/lower.?leg|calf|shin|knee|ひざ/.test(n))),
+      rLowerLeg: pick(n => isR(n) && (/lower.?leg|calf|shin|knee|ひざ/.test(n)))
     };
+
+    // ชั้นที่ 2: ถ้ายังจับแขนหรือขาไม่เจอ ให้สแกนหาจากตำแหน่ง 3D จริงของกระดูก!
+    const box = new THREE.Box3().setFromObject(model);
+    const minY = box.min.y, totalH = Math.max(0.5, box.max.y - box.min.y);
+    const wp = new THREE.Vector3(), cp = new THREE.Vector3();
+
+    if (!raw.lUpperArm || !raw.rUpperArm) {
+      const armCands = allBones.filter(b => {
+        b.getWorldPosition(wp);
+        const h = (wp.y - minY) / totalH;
+        const childBone = b.children.find(c => c.isBone);
+        if (!childBone || h < 0.62 || h > 0.88 || Math.abs(wp.x) < 0.06) return false;
+        childBone.getWorldPosition(cp);
+        return Math.abs(cp.x) > Math.abs(wp.x) + 0.05;
+      });
+      if (!raw.lUpperArm) raw.lUpperArm = armCands.find(b => { b.getWorldPosition(wp); return wp.x < 0; }) || null;
+      if (!raw.rUpperArm) raw.rUpperArm = armCands.find(b => { b.getWorldPosition(wp); return wp.x > 0; }) || null;
+      if (raw.lUpperArm && !raw.lLowerArm) raw.lLowerArm = raw.lUpperArm.children.find(c => c.isBone) || null;
+      if (raw.rUpperArm && !raw.rLowerArm) raw.rLowerArm = raw.rUpperArm.children.find(c => c.isBone) || null;
+    }
+
+    if (!raw.lUpperLeg || !raw.rUpperLeg) {
+      const legCands = allBones.filter(b => {
+        b.getWorldPosition(wp);
+        const h = (wp.y - minY) / totalH;
+        const childBone = b.children.find(c => c.isBone);
+        if (!childBone || h < 0.38 || h > 0.62 || Math.abs(wp.x) < 0.03) return false;
+        childBone.getWorldPosition(cp);
+        return cp.y < wp.y - 0.08;
+      });
+      if (!raw.lUpperLeg) raw.lUpperLeg = legCands.find(b => { b.getWorldPosition(wp); return wp.x < 0; }) || null;
+      if (!raw.rUpperLeg) raw.rUpperLeg = legCands.find(b => { b.getWorldPosition(wp); return wp.x > 0; }) || null;
+      if (raw.lUpperLeg && !raw.lLowerLeg) raw.lLowerLeg = raw.lUpperLeg.children.find(c => c.isBone) || null;
+      if (raw.rUpperLeg && !raw.rLowerLeg) raw.rLowerLeg = raw.rUpperLeg.children.find(c => c.isBone) || null;
+    }
 
     const mapped = {};
     let count = 0;
@@ -154,6 +186,7 @@
       }
     });
 
+    // คำนวณทิศการหุบแขนลงอัตโนมัติ
     mapped.lArmSign = -1;
     mapped.rArmSign = 1;
     if (mapped.lUpperArm && mapped.lLowerArm) {
@@ -163,7 +196,7 @@
       mapped.rArmSign = mapped.rLowerArm.bone.position.x <= 0 ? 1 : -1;
     }
 
-    return { total: allBones.length, count, mapped: count >= 2 ? mapped : null, sample: allBones.slice(0, 4).map(b => b.name) };
+    return { total: allBones.length, count, mapped: count >= 2 ? mapped : null };
   }
 
   function switchAnim(nextAction, fadeSec) {
@@ -245,11 +278,9 @@
           const info = findBones(model);
           if (info.mapped) {
             rigBones = info.mapped;
-            toast(`✨ เชื่อมต่อกระดูกสำเร็จ (${info.count}/${info.total} ข้อต่อ)`, 4500);
-          } else if (info.total === 0) {
-            toast('ℹ️ ไฟล์นี้ไม่มีกระดูก (0 กระดูก) — ต้องใส่กระดูกที่ Mixamo ก่อน', 7000);
+            toast(`✨ เชื่อมต่อกระดูกสำเร็จ (${info.count}/${info.total} ข้อต่อ)`, 4000);
           } else {
-            toast(`ℹ️ พบ ${info.total} กระดูก (${info.sample.join(', ')})`, 7000);
+            toast('ℹ️ ไฟล์นี้ไม่มีกระดูก — ต้องใส่กระดูกที่ Mixamo ก่อน', 6000);
           }
         }
       },
@@ -282,8 +313,8 @@
 
     if (rigBones.lUpperArm) {
       const a = rigBones.lUpperArm;
-      a.bone.rotation.z = a.rz + rigBones.lArmSign * (0.68 - b * 0.08);
-      a.bone.rotation.x = a.rx - s * 0.55 * b + Math.sin(t * 2) * 0.03 * (1 - b);
+      a.bone.rotation.z = a.rz + rigBones.lArmSign * (0.72 - b * 0.08);
+      a.bone.rotation.x = a.rx - s * 0.58 * b + Math.sin(t * 2) * 0.03 * (1 - b);
     }
     if (rigBones.rUpperArm) {
       const a = rigBones.rUpperArm;
@@ -292,22 +323,22 @@
         a.bone.rotation.z = a.rz + rigBones.rArmSign * (0.45 - 0.3 * ap);
         a.bone.rotation.x = a.rx - 1.45 * ap;
       } else {
-        a.bone.rotation.z = a.rz + rigBones.rArmSign * (0.68 - b * 0.08);
-        a.bone.rotation.x = a.rx + s * 0.55 * b - Math.sin(t * 2) * 0.03 * (1 - b);
+        a.bone.rotation.z = a.rz + rigBones.rArmSign * (0.72 - b * 0.08);
+        a.bone.rotation.x = a.rx + s * 0.58 * b - Math.sin(t * 2) * 0.03 * (1 - b);
       }
     }
-    if (rigBones.lLowerArm) rigBones.lLowerArm.bone.rotation.x = rigBones.lLowerArm.rx - (0.18 + Math.max(0, -s) * 0.45 * b);
-    if (rigBones.rLowerArm) rigBones.rLowerArm.bone.rotation.x = rigBones.rLowerArm.rx - (0.22 + Math.max(0, s) * 0.45 * b);
-    if (rigBones.lUpperLeg) rigBones.lUpperLeg.bone.rotation.x = rigBones.lUpperLeg.rx + s * 0.62 * b;
-    if (rigBones.rUpperLeg) rigBones.rUpperLeg.bone.rotation.x = rigBones.rUpperLeg.rx - s * 0.62 * b;
-    if (rigBones.lLowerLeg) rigBones.lLowerLeg.bone.rotation.x = rigBones.lLowerLeg.rx + Math.max(0, -c * 0.85 + 0.15) * b;
-    if (rigBones.rLowerLeg) rigBones.rLowerLeg.bone.rotation.x = rigBones.rLowerLeg.rx + Math.max(0, c * 0.85 + 0.15) * b;
+    if (rigBones.lLowerArm) rigBones.lLowerArm.bone.rotation.x = rigBones.lLowerArm.rx - (0.20 + Math.max(0, -s) * 0.48 * b);
+    if (rigBones.rLowerArm) rigBones.rLowerArm.bone.rotation.x = rigBones.rLowerArm.rx - (0.22 + Math.max(0, s) * 0.48 * b);
+    if (rigBones.lUpperLeg) rigBones.lUpperLeg.bone.rotation.x = rigBones.lUpperLeg.rx + s * 0.65 * b;
+    if (rigBones.rUpperLeg) rigBones.rUpperLeg.bone.rotation.x = rigBones.rUpperLeg.rx - s * 0.65 * b;
+    if (rigBones.lLowerLeg) rigBones.lLowerLeg.bone.rotation.x = rigBones.lLowerLeg.rx + Math.max(0, -c * 0.90 + 0.16) * b;
+    if (rigBones.rLowerLeg) rigBones.rLowerLeg.bone.rotation.x = rigBones.rLowerLeg.rx + Math.max(0, c * 0.90 + 0.16) * b;
     if (rigBones.hips) {
       rigBones.hips.bone.rotation.y = rigBones.hips.ry + s * 0.08 * b;
       rigBones.hips.bone.rotation.z = rigBones.hips.rz + s * 0.04 * b;
     }
     if (rigBones.spine) {
-      rigBones.spine.bone.rotation.y = rigBones.spine.ry - s * 0.11 * b;
+      rigBones.spine.bone.rotation.y = rigBones.spine.ry - s * 0.12 * b;
       rigBones.spine.bone.rotation.x = rigBones.spine.rx + 0.12 * b + Math.sin(t * 2.2) * 0.018;
     }
     if (rigBones.chest) rigBones.chest.bone.rotation.x = rigBones.chest.rx + 0.05 * b + Math.sin(t * 2.2) * 0.015;
