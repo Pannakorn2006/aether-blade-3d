@@ -12,9 +12,88 @@ cat << 'EOF' > index.html
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-  <div id="game-container"></div>
-  <script src="js/main.js"></script>
-</body>
-</html>
-EOF
-touch css/style.css js/main.js
+  <div id="game-container">
+    <canvas id="webgl-canvas"></canvas>
+  </div>
+
+  <div id="world-overlay"></div>
+
+  <!-- Aim Crosshair -->
+  <svg id="crosshair" viewBox="0 0 36 36" fill="none">
+    <circle cx="18" cy="18" r="10" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" />
+    <circle cx="18" cy="18" r="2.2" fill="#facc15" />
+    <line x1="18" y1="2" x2="18" y2="7" stroke="#38bdf8" stroke-width="1.6" />
+    <line x1="18" y1="29" x2="18" y2="34" stroke="#38bdf8" stroke-width="1.6" />
+    <line x1="2" y1="18" x2="7" y2="18" stroke="#38bdf8" stroke-width="1.6" />
+    <line x1="29" y1="18" x2="34" y2="18" stroke="#38bdf8" stroke-width="1.6" />
+  </svg>
+
+  <div id="toast-box"></div>
+
+  <!-- Mobile HUD -->
+  <div id="hud">
+    <!-- Top Left: Minimap + Quest -->
+    <div class="top-left">
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="110" height="110"></canvas>
+        <span class="compass">N</span>
+      </div>
+      <div class="quest-box">
+        <div class="quest-title"><span class="diamond"></span> หาวิธีกลับไปบนพื้นดิน</div>
+        <ul id="quest-list"></ul>
+      </div>
+    </div>
+
+    <!-- Top Right: Controls & Ping -->
+    <div class="top-right">
+      <div class="top-btns">
+        <button id="btn-sound" class="icon-btn" type="button">🔊</button>
+        <button id="btn-fullscreen" class="icon-btn" type="button">⛶</button>
+      </div>
+      <div class="ping-pill"><span class="ping-dot"></span><span id="ping-val">46 ms</span></div>
+    </div>
+
+    <!-- Interact Button (appears near Chest / Portal) -->
+    <button id="interact-btn" type="button">
+      <span>✦</span> <span id="interact-label">เปิดหีบสมบัติ</span>
+    </button>
+
+    <!-- Bottom Left: Analog Virtual Joystick -->
+    <div id="joy-zone">
+      <div id="joy-base">
+        <div id="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Center: HP & Energy Bars -->
+    <div class="bottom-center">
+      <div class="status-meta">
+        <span id="hud-level" class="lv-badge">Lv.12</span>
+        <span>Aria</span>
+        <span id="hud-gold" class="gold-txt">🪙 240</span>
+      </div>
+      <div class="bar-bg energy-bg">
+        <div id="energy-bar" class="bar-fill energy-fill" style="width:85%"></div>
+        <span id="energy-text" class="bar-txt">85%</span>
+      </div>
+      <div class="bar-bg">
+        <div id="hp-bar" class="bar-fill hp-fill" style="width:100%"></div>
+        <span id="hp-text" class="bar-txt">3000 / 3000</span>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Mobile Action Arc -->
+    <div class="action-cluster">
+      <button id="btn-aim" class="act-btn sm aim-pos" type="button">🎯<span>เล็ง</span></button>
+      <button id="btn-r" class="act-btn sm heal-pos" type="button">💚<span>ฮีล</span><div id="cd-r" class="cd-mask"></div></button>
+      <button id="btn-q" class="act-btn md ult-pos" type="button">🌟<span>Q</span><div id="cd-q" class="cd-mask"></div></button>
+      <button id="btn-e" class="act-btn md skill-pos" type="button">💠<span>E</span><div id="cd-e" class="cd-mask"></div></button>
+      <button id="btn-jump" class="act-btn sm jump-pos" type="button">⬆️</button>
+      <button id="btn-dodge" class="act-btn sm dodge-pos" type="button">💨</button>
+      <button id="btn-atk" class="act-btn lg atk-pos" type="button">⚔️</button>
+    </div>
+  </div>
+
+  <!-- Portrait Orientation Hint -->
+  <div id="rotate-hint">
+    <div class="
