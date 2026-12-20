@@ -167,3 +167,8 @@ html, body {
 @media (orientation: portrait) {
   #rotate-hint.show { display: flex; }
 }
+* { touch-action: none; }
+button, .act-btn, .icon-btn, #interact-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
