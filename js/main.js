@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const MODEL_URL = 'models/hero.glb?v=2';
+  const MODEL_URL = 'models/hero.glb?v=3';
   const MODEL_ROT_Y = Math.PI;
   const MODEL_TARGET_HEIGHT = 1.72;
 
