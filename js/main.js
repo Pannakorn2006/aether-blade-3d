@@ -207,7 +207,7 @@
     }
 
     loader.load(
-      MODEL_URL + '?v=' + Date.now(),
+      MODEL_URL + '?v=1' + Date.now(),
       function (gltf) {
         const model = gltf.scene;
         model.updateMatrixWorld(true);
