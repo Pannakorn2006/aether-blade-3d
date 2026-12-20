@@ -6,7 +6,7 @@
   const MODEL_ROT_Y = Math.PI;
   const MODEL_TARGET_HEIGHT = 1.75;
 
-  // กันหน้าจอซูมบน iOS Safari (Double-tap & Pinch Zoom) แต่ยังกดปุ่มรัวๆ ได้ปกติ
+  // กันหน้าจอซูมบน iOS Safari
   let lastTapTime = 0;
   document.addEventListener('touchend', function (e) {
     const now = Date.now();
@@ -78,7 +78,6 @@
     return t;
   }
 
-  // ---- Fallback Hero (แสดงระหว่างรอโหลด .glb หรือถ้ายังไม่มีไฟล์) ----
   function createFallbackHero() {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.1, 16), new THREE.MeshStandardMaterial({ color: 0x1e2536 }));
@@ -88,12 +87,11 @@
     return g;
   }
 
-  // ---- Hero Container + GLB Model Loader ----
+  // ---- Hero Container + GLB & Draco Loader ----
   const heroRoot = new THREE.Group();
   heroRoot.position.set(-1.1, 0, 8.2);
   scene.add(heroRoot);
 
-  // ไฟริมไลท์ติดตัวละครให้โมเดล .glb ดูมีมิติชัดขึ้น
   const rimWarm = new THREE.PointLight(0xffdfb8, 1.0, 5.5);
   rimWarm.position.set(0.8, 2.0, 1.2);
   heroRoot.add(rimWarm);
@@ -118,27 +116,31 @@
 
   function loadHeroGLB() {
     if (typeof THREE.GLTFLoader === 'undefined') {
-      toast('⚠️ ยังไม่ได้เพิ่ม GLTFLoader ใน index.html');
+      toast('⚠️ ไม่พบ GLTFLoader ใน index.html', 6000);
       return;
     }
     const loader = new THREE.GLTFLoader();
+    if (typeof THREE.DRACOLoader !== 'undefined') {
+      const dracoLoader = new THREE.DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.3/');
+      loader.setDRACOLoader(dracoLoader);
+    }
+
     loader.load(
-      MODEL_URL,
+      MODEL_URL + '?v=' + Date.now(),
       function (gltf) {
         const model = gltf.scene;
+        model.updateMatrixWorld(true);
 
-        // ปรับขนาดอัตโนมัติให้สูงเท่าคนจริง (1.75m) และให้เท้าแตะพื้น y = 0
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
         box.getSize(size);
-        box.getCenter(center);
 
-        const maxDim = Math.max(size.y, 0.001);
+        const maxDim = Math.max(size.y, size.x, size.z, 0.001);
         const scale = MODEL_TARGET_HEIGHT / maxDim;
         model.scale.setScalar(scale);
+        model.updateMatrixWorld(true);
 
-        // จัดกึ่งกลางและวางเท้าติดพื้น
         const box2 = new THREE.Box3().setFromObject(model);
         const center2 = new THREE.Vector3();
         box2.getCenter(center2);
@@ -147,14 +149,16 @@
         model.position.y -= box2.min.y;
         model.rotation.y = MODEL_ROT_Y;
 
-        // ป้องกันพื้นผิวโมเดลมืดเกินไป
         model.traverse(obj => {
-          if (obj.isMesh && obj.material) {
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            mats.forEach(m => {
-              if (m.metalness > 0.85) m.metalness = 0.55;
-              m.needsUpdate = true;
-            });
+          if (obj.isMesh) {
+            obj.frustumCulled = false;
+            if (obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach(m => {
+                if (m.metalness > 0.85) m.metalness = 0.55;
+                m.needsUpdate = true;
+              });
+            }
           }
         });
 
@@ -163,7 +167,6 @@
         glbModel.add(model);
         heroRoot.add(glbModel);
 
-        // จัดการแอนิเมชันถ้าไฟล์ .glb มีติดมาด้วย
         if (gltf.animations && gltf.animations.length > 0) {
           glbMixer = new THREE.AnimationMixer(model);
           const clips = gltf.animations;
@@ -189,7 +192,8 @@
       undefined,
       function (err) {
         console.error('GLB Load Error:', err);
-        toast('⚠️ โหลด models/hero.glb ไม่สำเร็จ เช็กชื่อไฟล์ใน GitHub');
+        const msg = (err && err.message) ? err.message : String(err);
+        toast('❌ โหลด hero.glb ไม่ได้: ' + msg.slice(0, 90), 8000);
       }
     );
   }
@@ -273,9 +277,9 @@
   const projectiles = [], particles = [];
 
   const overlay = document.getElementById('world-overlay');
-  function toast(msg) {
+  function toast(msg, ms) {
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
-    document.getElementById('toast-box').appendChild(d); setTimeout(() => d.remove(), 2600);
+    document.getElementById('toast-box').appendChild(d); setTimeout(() => d.remove(), ms || 2600);
   }
   function renderQuest() {
     document.getElementById('quest-list').innerHTML = [
@@ -526,7 +530,6 @@
     heroRoot.position.set(player.x, player.y, player.z);
     heroRoot.rotation.y = player.facing;
 
-    // อัปเดตแอนิเมชันโมเดล .glb
     const spdRatio = Math.min(1, player.curSpeed / player.maxSpeed);
     if (glbMixer) {
       glbMixer.update(dt);
@@ -539,14 +542,12 @@
         }
       }
     } else if (glbModel) {
-      // กรณีโมเดล .glb ไม่มีแอนิเมชันติดมา ใส่การโน้มตัวและจังหวะก้าวให้นุ่มนวล
       bobPhase += dt * (2.5 + spdRatio * 9);
       glbModel.position.y = Math.abs(Math.sin(bobPhase)) * 0.06 * spdRatio;
       glbModel.rotation.x = lerp(glbModel.rotation.x, -0.10 * spdRatio, Math.min(1, dt * 8));
       glbModel.rotation.z = Math.sin(bobPhase) * 0.045 * spdRatio;
     }
 
-    // มุมกล้อง Over-the-Shoulder แบบในรูปตัวอย่าง
     const dist = player.aim ? 2.15 : 2.75;
     const rightOff = player.aim ? 0.72 : 0.64;
     const lx = player.x + Math.cos(camYaw) * rightOff;
@@ -566,7 +567,6 @@
     ), Math.min(1, dt * 12));
     camera.lookAt(smoothLookTarget);
 
-    // Chests & Portal
     portalRing.rotation.z = t * 0.9;
     nearAct = null;
     chests.forEach(ch => {
@@ -581,7 +581,6 @@
     if (nearAct) { document.getElementById('interact-label').textContent = nearAct.label; ib.style.display = 'flex'; }
     else ib.style.display = 'none';
 
-    // Enemies
     const pv = new THREE.Vector3();
     enemies.forEach((en, i) => {
       let el = npMap.get(i);
@@ -620,7 +619,6 @@
       }
     });
 
-    // Projectiles & Particles
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const pr = projectiles[i]; pr.life -= dt;
       pr.m.position.x += pr.vx * dt; pr.m.position.y += pr.vy * dt; pr.m.position.z += pr.vz * dt;
@@ -637,7 +635,6 @@
       if (pt.life <= 0) { scene.remove(pt.p); particles.splice(i, 1); }
     }
 
-    // Minimap
     mmCtx.clearRect(0, 0, 110, 110);
     const plot = (wx, wz, col, r) => {
       const dx = (wx - player.x) * 2.2, dz = (wz - player.z) * 2.2;
@@ -650,7 +647,6 @@
     mmCtx.save(); mmCtx.translate(55, 55); mmCtx.rotate(-camYaw);
     mmCtx.fillStyle = '#38bdf8'; mmCtx.beginPath(); mmCtx.moveTo(0, -6); mmCtx.lineTo(4.5, 4.5); mmCtx.lineTo(-4.5, 4.5); mmCtx.fill(); mmCtx.restore();
 
-    // HUD
     document.getElementById('hud-level').textContent = 'Lv.' + player.level;
     document.getElementById('hud-gold').textContent = '🪙 ' + player.gold;
     document.getElementById('hp-bar').style.width = (player.hp / player.maxHp * 100) + '%';
